@@ -1,0 +1,17 @@
+[package]
+name = "lunette"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Ultimate Dynamic Island on Linux"
+
+[dependencies]
+gtk = "0.18"
+serde_json = "1"
+
+[profile.dev]
+debug = 0
+
+[profile.release]
+strip = true
+opt-level = "s"
