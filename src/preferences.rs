@@ -89,6 +89,13 @@ pub fn open_in(
             Box::new(move || json!(combo.active_id().unwrap().as_str())),
         ));
     }
+    let grid = page(&tabs, "Alat");
+    for (key, label) in OPTIONS {
+        let check = gtk::Switch::new();
+        check.set_active(c.0[key] == true);
+        field(&grid, label, &check);
+        fields.push((key, Box::new(move || json!(check.is_active()))));
+    }
     let grid = page(&tabs, "Ukuran & posisi");
     let labels = [
         "Monitor (-1 utama)",

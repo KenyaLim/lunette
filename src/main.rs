@@ -1,8 +1,11 @@
 mod calendar;
 mod config;
+mod focus;
 mod media;
 mod metrics;
+mod planner;
 mod preferences;
+mod reminders;
 mod style;
 mod widgets;
 
@@ -17,6 +20,7 @@ use std::{
 use widgets::{button, Tiles};
 
 struct App {
+    planner: Rc<planner::Planner>,
     window: gtk::Window,
     settings: RefCell<Config>,
     expanded: Cell<bool>,
@@ -113,6 +117,7 @@ impl App {
             .expect("built-in CSS");
         window.set_keep_above(c.0["always_on_top"] == true);
         window.set_opacity(c.n("opacity") as f64 / 100.);
+        self.planner.detach();
         if let Some(old) = window.child() {
             window.remove(&old);
         }
@@ -145,10 +150,11 @@ impl App {
         let body = gtk::Box::new(gtk::Orientation::Vertical, 8);
         body.set_size_request(c.n("expanded_width"), -1);
         height.add(&body);
+        let home = gtk::Box::new(gtk::Orientation::Vertical, 8);
         let keys = c.keys();
         let mut tiles = Tiles::default();
         for key in &keys {
-            tiles.add(key, &body, c.n("track_chars"));
+            tiles.add(key, &home, c.n("track_chars"), c.n("animation_ms") as u32);
         }
         let compact = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         compact.set_no_show_all(true);
@@ -158,6 +164,7 @@ impl App {
                 header.add(&compact);
             }
         }
+        self.planner.mount(&header, &body, &home, &c);
         let arrow = gtk::Image::new();
         header.add(&arrow);
         let duration = c.n("animation_ms") as u64;
@@ -243,8 +250,9 @@ fn main() {
     let dir = config::directory();
     let settings = Config::load(&fs::read_to_string(dir.join("config.json")).unwrap_or_default());
     let custom = fs::read(dir.join("custom.css")).ok();
-    let _app = start(settings, custom);
+    let app = start(settings, custom);
     gtk::main();
+    app.planner.flush();
 }
 
 fn start(settings: Config, custom: Option<Vec<u8>>) -> Rc<App> {
@@ -275,7 +283,12 @@ fn start(settings: Config, custom: Option<Vec<u8>>) -> Rc<App> {
             Err(error) => eprintln!("custom.css: {error}"),
         }
     }
+    #[cfg(not(test))]
+    let dir = config::directory();
+    #[cfg(test)]
+    let dir = std::env::temp_dir().join(format!("lunette-smoke-{}", std::process::id()));
     let app = Rc::new(App {
+        planner: planner::Planner::new(dir),
         window,
         settings: RefCell::new(settings),
         expanded: Cell::new(false),

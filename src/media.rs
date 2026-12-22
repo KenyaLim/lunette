@@ -93,7 +93,10 @@ async fn current(bus: &gio::DBusConnection) -> Option<Track> {
     paused
 }
 pub struct Music {
-    pub summary: gtk::Label,
+    pub summary: gtk::Revealer,
+    tracks: gtk::Stack,
+    lines: [gtk::Label; 2],
+    current_line: Cell<usize>,
     pub card: gtk::Box,
     title: gtk::Label,
     artist: gtk::Label,
@@ -121,10 +124,22 @@ fn line(name: &str) -> gtk::Label {
     label
 }
 impl Music {
-    pub fn new(chars: i32) -> Rc<Self> {
-        let summary = line("now-playing");
-        summary.set_max_width_chars(chars);
-        summary.set_no_show_all(true);
+    pub fn new(chars: i32, ms: u32) -> Rc<Self> {
+        let summary = gtk::Revealer::new();
+        summary.set_transition_duration(ms);
+        summary.set_transition_type(gtk::RevealerTransitionType::SlideRight);
+        let tracks = gtk::Stack::new();
+        tracks.set_transition_duration(ms);
+        tracks.set_transition_type(gtk::StackTransitionType::SlideUp);
+        tracks.set_homogeneous(false);
+        tracks.set_interpolate_size(true);
+        let lines = [line("now-playing"), line("now-playing")];
+        for label in &lines {
+            label.set_max_width_chars(chars);
+            tracks.add(label);
+        }
+        summary.add(&tracks);
+        summary.show_all();
         let card = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         let text = gtk::Box::new(gtk::Orientation::Vertical, 2);
         let title = line("song");
@@ -135,6 +150,9 @@ impl Music {
         let play = gtk::Button::new();
         let music = Rc::new(Self {
             summary,
+            tracks,
+            lines,
+            current_line: Cell::new(0),
             card,
             title,
             artist,
@@ -252,13 +270,23 @@ impl Music {
         self.card.set_sensitive(t.is_some());
         let t = t.unwrap_or_default();
         self.active.replace(t.player);
-        self.summary.set_visible(t.playing);
+
         let artist = if t.artist.is_empty() {
             String::new()
         } else {
             format!(" · {}", t.artist)
         };
-        self.summary.set_text(&format!("♫  {}{}", t.title, artist));
+        if t.playing {
+            let text = format!("♫  {}{}", t.title, artist);
+            let idx = self.current_line.get();
+            if self.lines[idx].text() != text {
+                let next = 1 - idx;
+                self.lines[next].set_text(&text);
+                self.tracks.set_visible_child(&self.lines[next]);
+                self.current_line.set(next);
+            }
+        }
+        self.summary.set_reveal_child(t.playing);
         self.title.set_text(if t.title.is_empty() {
             "Belum ada musik"
         } else {

@@ -29,6 +29,35 @@ binary. Repeat the build after editing code or pulling updates.
 On a machine with GTK 3 installed, the built binary also runs directly
 without a Rust toolchain.
 
+## Planner and focus tools
+
+Open the panel to switch between five tabs. Use **Preferensi → Alat** to
+hide individual tools or disable desktop notifications. Set **Animasi**
+under **Ukuran & posisi** to zero for instant transitions. GTK also
+respects the desktop animation setting.
+
+- **Utama** shows the existing widgets in your configured order.
+- **Tugas** accepts a title and optional local time. Enter `14:30` for the
+  next occurrence of that clock time or `+10` for ten minutes from now.
+  Leave time blank for a plain checklist item. Select a repeat interval,
+  or use Minum, Jeda mata or Peregangan to fill a recurring reminder.
+  Press **Tambah** to save. Check a task to stop reminders or delete it.
+- **Fokus** offers a 25-minute focus session, a 5-minute break, a custom
+  countdown and a stopwatch. Start each phase manually. The running time
+  appears in the pill. Pausing and resetting work within the current session.
+- **Catatan** autosaves a local scratchpad after a short pause.
+- **Waktu** shows local day progress and the current time in Jakarta,
+  Tokyo, London and New York.
+
+Tasks and notes are stored as plain text in `planner.json` beside
+`config.json`. A hidden task tab does not cancel pending reminders.
+When a task is due, the pill displays a banner for ten seconds and calls
+`notify-send` (optional package `libnotify-bin`) if enabled. Task titles
+may appear in notification history. Lunette must be running to alert you.
+After sleep or restart, missed intervals are grouped into one alert.
+Repeats use elapsed intervals, including the 24-hour option. Timer and
+stopwatch state do not survive quitting. Run one copy of Lunette at a time.
+
 ## Music and Google Calendar
 
 Playback changes arrive over session D-Bus from MPRIS players. No playerctl
@@ -78,6 +107,11 @@ For manual changes, quit first and restart afterwards. Example partial file:
   "background_opacity": 82,
   "animation_ms": 240,
   "compact_music": true,
+  "tasks": true,
+  "focus": true,
+  "notes": true,
+  "world": true,
+  "desktop_alerts": true,
   "track_chars": 20,
   "calendar_minutes": 10,
   "background": "#20202C",
@@ -139,6 +173,14 @@ preferences in `preferences.rs` and GTK CSS in `style.rs`.
 
 Wayland and other desktop environments are unverified. No installer,
 album artwork or animations are included in this starter.
+
+## Verification for 0.3
+
+14 Rust tests, 3 Python calendar fixtures and an X11 smoke test passed
+on Cinnamon. The smoke test uses a temporary planner, checks the new
+tabs, starts and pauses a timer, verifies a reminder while collapsed,
+and reads back notes and tasks. Desktop alerts are disabled during the test.
+Set `LUNETTE_QUICK_TEST=1` for a shorter run without the 15-second samples.
 
 ## Verification for 0.2
 

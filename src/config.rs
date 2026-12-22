@@ -1,6 +1,13 @@
 use serde_json::{json, Value};
 use std::{env, fs, io, path::PathBuf};
 
+pub const OPTIONS: [(&str, &str); 5] = [
+    ("tasks", "Tugas & pengingat"),
+    ("focus", "Fokus & timer"),
+    ("notes", "Catatan"),
+    ("world", "Jam dunia & progres hari"),
+    ("desktop_alerts", "Notifikasi desktop"),
+];
 pub const WIDGETS: [&str; 4] = ["clock", "media", "calendar", "system"];
 pub const POS: [&str; 6] = [
     "top-left",
@@ -75,6 +82,11 @@ impl Config {
         ] {
             if !list.contains(&v[k].as_str().unwrap_or_default()) {
                 v[k] = json!(d);
+            }
+        }
+        for (key, _) in OPTIONS {
+            if !v[key].is_boolean() {
+                v[key] = json!(true);
             }
         }
         if !v["compact_music"].is_boolean() {

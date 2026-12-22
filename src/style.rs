@@ -47,7 +47,24 @@ pub fn css(c: &Config) -> String {
 #lunette #song {{font-weight:bold;}}
 #lunette button image {{color:{fg};}}
 #lunette #media button:nth-child(3) {{background:alpha({pink},0.23);}}
+#lunette #tool {{background-color:alpha({fg},0.06);border-radius:13px;padding:10px;}}
+#lunette #tabs button {{padding:5px 8px;transition:background-color {ms}ms ease-in-out;}}
+#lunette #tabs label {{font-size:{small}px;}}
+#lunette #tabs button:checked,#lunette #focus-start,#lunette #primary {{background-color:{pink};}}
+#lunette #tabs button:checked label,#lunette #focus-start label,#lunette #primary label {{color:{bg};font-weight:bold;}}
+#lunette #tool entry,#lunette #tool spinbutton,#lunette #tool combobox button,#lunette #tool textview {{
+background:alpha({fg},0.10);border:1px solid alpha({fg},0.12);border-radius:9px;box-shadow:none;color:{fg};font-size:{font}px;}}
+#lunette #tool text,#lunette #tool viewport,#lunette #tool scrolledwindow {{background:transparent;color:{fg};border:none;}}
+#lunette #tool entry:focus {{border-color:{pink};}}
+#lunette #tool progressbar trough {{background:alpha({fg},0.13);border:none;min-height:5px;}}
+#lunette #tool progressbar progress {{background:{pink};border:none;min-height:5px;}}
+#lunette #tool progressbar text {{color:{fg};}}
+#lunette #countdown {{font-size:36px;font-weight:bold;color:{pink};}}
+#lunette #when,#lunette #toggle #alert {{color:{blue};font-size:{small}px;}}
+#lunette #toggle:hover {{background-color:alpha({pink},0.15);}}
+#lunette button {{transition:background-color {ms}ms ease-in-out;}}
 "#,
+        ms = c.n("animation_ms"),
         small = (c.n("font_size") - 1).max(10),
         alpha = c.n("background_opacity") as f64 / 100.,
         bg = c.s("background"),

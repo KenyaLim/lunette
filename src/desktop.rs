@@ -31,7 +31,11 @@ fn measure(app: &App, mode: &str) {
         .unwrap();
     let now = Instant::now();
     let before = cpu_ticks();
-    wait(15000);
+    wait(if std::env::var_os("LUNETTE_QUICK_TEST").is_some() {
+        1200
+    } else {
+        15000
+    });
     let cpu = (cpu_ticks() - before) as f64 / ticks;
     let elapsed = now.elapsed().as_secs_f64();
     let status = fs::read_to_string("/proc/self/status").unwrap();
@@ -57,15 +61,27 @@ fn click(app: &App) {
 #[test]
 #[ignore = "requires an X11 desktop"]
 fn desktop_smoke() {
-    let app = start(Config::parse("{}"), None);
+    let app = start(Config::parse(r#"{"desktop_alerts":false}"#), None);
+    // Ignore real pointer input while the test drives its own header.
+    app.window.window().unwrap().set_pass_through(true);
     wait(1500);
     let initial = (app.window.size(), app.window.position());
     measure(&app, "compact");
     click(&app);
     assert!(app.window.size().1 > (initial.0).1);
     measure(&app, "expanded");
+    assert!(app.expanded.get());
+    tabs(&app);
     click(&app);
     assert_eq!((app.window.size(), app.window.position()), initial);
+    app.planner.test_alarm();
+    wait(1800);
+    let banner = find(app.window.upcast_ref(), "alert")
+        .unwrap()
+        .downcast::<gtk::Label>()
+        .unwrap();
+    assert!(banner.text().contains("Tes pengingat"));
+    assert!(!app.expanded.get());
     let dir = std::env::temp_dir().join(format!("lunette-gui-{}", std::process::id()));
     fs::create_dir(&dir).unwrap();
     let applied = Rc::new(Cell::new(false));
@@ -96,4 +112,86 @@ fn desktop_smoke() {
     assert_eq!(saved.0, app.settings.borrow().0);
     fs::remove_file(path).unwrap();
     fs::remove_dir(dir).unwrap();
+    let temp = std::env::temp_dir().join(format!("lunette-smoke-{}", std::process::id()));
+    let data = reminders::Data::load(&temp).unwrap();
+    assert_eq!(data.note, "Pengujian");
+    assert_eq!(data.tasks[0].title, "Demo");
+    assert_eq!(data.tasks[1].due, None);
+    fs::remove_file(temp.join("planner.json")).unwrap();
+    fs::remove_dir(temp).unwrap();
+}
+
+fn find(widget: &gtk::Widget, name: &str) -> Option<gtk::Widget> {
+    if widget.widget_name() == name {
+        return Some(widget.clone());
+    }
+    widget
+        .downcast_ref::<gtk::Container>()?
+        .children()
+        .iter()
+        .find_map(|w| find(w, name))
+}
+fn tabs(app: &Rc<App>) {
+    let window = app.window.upcast_ref::<gtk::Widget>();
+    let control = |id: &str| find(window, id).unwrap();
+    let stack = control("tabs")
+        .downcast::<gtk::StackSwitcher>()
+        .unwrap()
+        .stack()
+        .unwrap();
+    for page in ["tasks", "focus", "notes", "world"] {
+        stack.set_visible_child_name(page);
+        wait(650);
+        match page {
+            "tasks" => {
+                control("task-title")
+                    .downcast::<gtk::Entry>()
+                    .unwrap()
+                    .set_text("Demo");
+                control("task-time")
+                    .downcast::<gtk::Entry>()
+                    .unwrap()
+                    .set_text("+10");
+                control("primary")
+                    .downcast::<gtk::Button>()
+                    .unwrap()
+                    .emit_clicked();
+            }
+            "focus" => {
+                let start = control("focus-start").downcast::<gtk::Button>().unwrap();
+                start.emit_clicked();
+                wait(1200);
+                assert_ne!(
+                    control("countdown")
+                        .downcast::<gtk::Label>()
+                        .unwrap()
+                        .text(),
+                    "25:00"
+                );
+                start.emit_clicked();
+            }
+            "notes" => control("note-editor")
+                .downcast::<gtk::TextView>()
+                .unwrap()
+                .buffer()
+                .unwrap()
+                .set_text("Pengujian"),
+            _ => {}
+        }
+        wait(450);
+        if let Some(dir) = std::env::var_os("LUNETTE_TEST_IMAGES") {
+            use gtk::gdk::prelude::*;
+            let (w, h) = app.window.size();
+            let pix = app.window.window().unwrap().pixbuf(0, 0, w, h).unwrap();
+            pix.savev(
+                std::path::PathBuf::from(dir).join(format!("{page}.png")),
+                "png",
+                &[],
+            )
+            .unwrap();
+        }
+    }
+    app.build();
+    wait(550);
+    assert!(find(window, "note-editor").is_some());
 }

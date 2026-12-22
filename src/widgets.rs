@@ -22,7 +22,7 @@ pub struct Tiles {
     previous: Cell<Option<(u64, u64)>>,
 }
 impl Tiles {
-    pub fn add(&mut self, key: &str, panel: &gtk::Box, chars: i32) {
+    pub fn add(&mut self, key: &str, panel: &gtk::Box, chars: i32, ms: u32) {
         let tile: gtk::Widget = match key {
             "clock" => {
                 let date = gtk::Label::new(None);
@@ -36,7 +36,7 @@ impl Tiles {
                 stats.upcast()
             }
             "media" => {
-                let m = Music::new(chars);
+                let m = Music::new(chars, ms);
                 let card = m.card.clone();
                 self.music = Some(m);
                 card.upcast()
