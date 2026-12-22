@@ -50,10 +50,26 @@ pub fn open_in(
     for key in WIDGETS {
         let check = gtk::Switch::new();
         check.set_active(c.keys().contains(&key));
-        field(&grid, key, &check);
+        field(
+            &grid,
+            match key {
+                "clock" => "Jam & tanggal",
+                "media" => "Musik",
+                "calendar" => "Google Calendar",
+                _ => "Sistem",
+            },
+            &check,
+        );
         checks.push((key, check));
     }
     let mut fields: Vec<Reader> = vec![];
+    let compact = gtk::Switch::new();
+    compact.set_active(c.0["compact_music"] == true);
+    field(&grid, "Lagu saat ringkas", &compact);
+    fields.push((
+        "compact_music",
+        Box::new(move || json!(compact.is_active())),
+    ));
     let top = gtk::Switch::new();
     top.set_active(c.0["always_on_top"] == true);
     field(&grid, "Selalu di atas", &top);
@@ -84,7 +100,11 @@ pub fn open_in(
         "Radius",
         "Opasitas (%)",
         "Huruf (px)",
-        "Pembaruan (detik)",
+        "Metrik (detik)",
+        "Latar (%)",
+        "Animasi (ms, 0 mati)",
+        "Panjang lagu (karakter)",
+        "Kalender (menit)",
     ];
     for ((key, _, min, max), label) in NUM.into_iter().zip(labels) {
         let spin = gtk::SpinButton::with_range(min as f64, max as f64, 1.);

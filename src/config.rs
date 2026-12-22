@@ -1,7 +1,7 @@
 use serde_json::{json, Value};
 use std::{env, fs, io, path::PathBuf};
 
-pub const WIDGETS: [&str; 3] = ["clock", "media", "system"];
+pub const WIDGETS: [&str; 4] = ["clock", "media", "calendar", "system"];
 pub const POS: [&str; 6] = [
     "top-left",
     "top-center",
@@ -17,24 +17,40 @@ pub const COLORS: [(&str, &str); 4] = [
     ("accent", "#F4B8D7"),
     ("secondary", "#A9CBF9"),
 ];
-pub const NUM: [(&str, i32, i32, i32); 10] = [
+pub const NUM: [(&str, i32, i32, i32); 14] = [
     ("monitor", -1, -1, 63),
     ("offset_x", 0, -16000, 16000),
     ("offset_y", 8, -16000, 16000),
     ("width", 126, 64, 800),
     ("height", 34, 24, 120),
-    ("expanded_width", 324, 220, 1000),
-    ("radius", 17, 0, 60),
-    ("opacity", 98, 20, 100),
+    ("expanded_width", 388, 220, 1000),
+    ("radius", 18, 0, 60),
+    ("opacity", 100, 20, 100),
     ("font_size", 14, 10, 26),
     ("refresh", 3, 1, 300),
+    ("background_opacity", 82, 0, 100),
+    ("animation_ms", 240, 0, 800),
+    ("track_chars", 20, 5, 48),
+    ("calendar_minutes", 10, 2, 120),
 ];
 
 #[derive(Clone)]
 pub struct Config(pub Value);
 impl Config {
+    pub fn load(input: &str) -> Self {
+        let mut raw: Value = serde_json::from_str(input).unwrap_or_default();
+        // Version 0.1 only knew three tiles. Migrate its complete default list once.
+        if raw.get("calendar_minutes").is_none()
+            && raw["widgets"] == json!(["clock", "media", "system"])
+        {
+            raw["widgets"] = json!(WIDGETS);
+        }
+        Self::validate(raw)
+    }
     pub fn parse(input: &str) -> Self {
-        let mut v: Value = serde_json::from_str(input).unwrap_or_default();
+        Self::validate(serde_json::from_str(input).unwrap_or_default())
+    }
+    fn validate(mut v: Value) -> Self {
         if !v.is_object() {
             v = json!({});
         }
@@ -60,6 +76,9 @@ impl Config {
             if !list.contains(&v[k].as_str().unwrap_or_default()) {
                 v[k] = json!(d);
             }
+        }
+        if !v["compact_music"].is_boolean() {
+            v["compact_music"] = json!(true);
         }
         if !v["always_on_top"].is_boolean() {
             v["always_on_top"] = json!(true);
@@ -127,6 +146,13 @@ pub fn directory() -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn migration() {
+        let old = r#"{"widgets":["clock","media","system"]}"#;
+        assert_eq!(Config::load(old).keys(), WIDGETS);
+        let hidden = Config::parse(old);
+        assert_eq!(Config::load(&hidden.0.to_string()).keys(), hidden.keys());
+    }
     #[test]
     fn malformed() {
         for raw in ["null", "[", "3"] {

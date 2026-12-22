@@ -1,4 +1,4 @@
-use crate::{media, metrics};
+use crate::{calendar::Agenda, media::Music, metrics};
 use gtk::{gio, glib, prelude::*};
 use std::{cell::Cell, rc::Rc};
 
@@ -15,13 +15,14 @@ pub fn button(name: &str, hint: &str, click: impl Fn() + 'static) -> gtk::Button
 #[derive(Default)]
 pub struct Tiles {
     date: Option<gtk::Label>,
-    track: Option<gtk::Label>,
+    pub music: Option<Rc<Music>>,
+    pub agenda: Option<Rc<Agenda>>,
     stats: Option<gtk::Label>,
     busy: Cell<bool>,
     previous: Cell<Option<(u64, u64)>>,
 }
 impl Tiles {
-    pub fn add(&mut self, key: &str, panel: &gtk::Box) {
+    pub fn add(&mut self, key: &str, panel: &gtk::Box, chars: i32) {
         let tile: gtk::Widget = match key {
             "clock" => {
                 let date = gtk::Label::new(None);
@@ -35,34 +36,16 @@ impl Tiles {
                 stats.upcast()
             }
             "media" => {
-                let tile = gtk::Box::new(gtk::Orientation::Vertical, 4);
-                let track = gtk::Label::new(Some("Media"));
-                track.set_ellipsize(gtk::pango::EllipsizeMode::End);
-                tile.add(&track);
-                self.track = Some(track);
-                let row = gtk::Box::new(gtk::Orientation::Horizontal, 10);
-                row.set_halign(gtk::Align::Center);
-                let busy = Rc::new(Cell::new(false));
-                let icons = [
-                    ("media-skip-backward-symbolic", "Sebelumnya"),
-                    ("media-playback-start-symbolic", "Putar / jeda"),
-                    ("media-skip-forward-symbolic", "Berikutnya"),
-                ];
-                for (action, (icon, hint)) in media::ACTIONS.into_iter().zip(icons) {
-                    let busy = busy.clone();
-                    row.add(&button(icon, hint, move || {
-                        if busy.replace(true) {
-                            return;
-                        }
-                        let busy = busy.clone();
-                        glib::MainContext::default().spawn_local(async move {
-                            let _ = gio::spawn_blocking(move || media::run(&[action])).await;
-                            busy.set(false);
-                        });
-                    }));
-                }
-                tile.add(&row);
-                tile.upcast()
+                let m = Music::new(chars);
+                let card = m.card.clone();
+                self.music = Some(m);
+                card.upcast()
+            }
+            "calendar" => {
+                let a = Agenda::new();
+                let card = a.card.clone();
+                self.agenda = Some(a);
+                card.upcast()
             }
             _ => return,
         };
@@ -79,33 +62,25 @@ impl Tiles {
         }
     }
     pub fn live(&self) -> bool {
-        self.stats.is_some() || self.track.is_some()
+        self.stats.is_some()
     }
     pub fn refresh(self: &Rc<Self>) {
         if self.busy.replace(true) {
             return;
         }
-        let system = self.stats.is_some();
-        let media = self.track.is_some();
         let mut previous = self.previous.get();
         let weak = Rc::downgrade(self);
         glib::MainContext::default().spawn_local(async move {
             let result = gio::spawn_blocking(move || {
-                let stats = system.then(|| metrics::read(&mut previous));
-                let track = media.then(media::title);
-                (previous, stats, track)
+                let stats = metrics::read(&mut previous);
+                (previous, stats)
             })
             .await;
             if let Some(tiles) = weak.upgrade() {
                 tiles.busy.set(false);
-                if let Ok((cpu, stats, title)) = result {
+                if let (Ok((cpu, stats)), Some(label)) = (result, &tiles.stats) {
                     tiles.previous.set(cpu);
-                    if let (Some(label), Some(text)) = (&tiles.stats, stats) {
-                        label.set_text(&text);
-                    }
-                    if let (Some(label), Some(text)) = (&tiles.track, title) {
-                        label.set_text(&text);
-                    }
+                    label.set_text(&stats);
                 }
             }
         });
