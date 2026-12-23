@@ -50,6 +50,7 @@ pub fn css(c: &Config) -> String {
 #lunette #drag-dots {{color:{blue};}}
 #lunette #drag-handle:hover #drag-dots {{color:{pink};background-color:alpha({pink},0.13);border-radius:12px;}}
 #lunette #toggle {{padding:0 6px;min-height:0;}}
+#lunette #toggle-arrow {{padding:0 10px 0 4px;min-height:0;}}
 #lunette #toggle label {{ font-size:{compact}px; color: {pink}; font-weight: {heading}; }}
 #lunette #system, #lunette #clock {{ color: {blue}; }}
 #lunette #media, #lunette #calendar {{
@@ -118,8 +119,12 @@ box-shadow:none;text-shadow:none;color:{fg};font-size:{font}px;min-height:32px;}
 #preferences > box > buttonbox button:hover {{background:mix({bg},{blue},0.18);}}
 #preferences label {{font-family:"{family}","Noto Sans",sans-serif;font-weight:{weight};}}
 #lunette #toggle:hover {{background-color:alpha({pink},0.15);}}
+#lunette #panel-body {{opacity:0;transition:opacity {fade_out}ms ease-out;}}
+#lunette #panel-body.open {{opacity:1;transition:opacity {fade_in}ms ease-out;}}
 #lunette button {{transition:background-color {ms}ms ease-out;}}
 "#,
+        fade_in = c.duration(245),
+        fade_out = c.duration(155),
         ms = c.duration(175),
         family = c.s("font_family"),
         wash = alpha * 0.065,

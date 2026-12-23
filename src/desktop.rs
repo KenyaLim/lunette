@@ -46,6 +46,12 @@ fn measure(app: &App, mode: &str) {
         app.window.position()
     );
 }
+fn check_arrow(panel: &gtk::Widget) {
+    let icon = find(panel, "chevron").unwrap();
+    assert!(icon.is_mapped());
+    let (x, _) = icon.translate_coordinates(panel, 0, 0).unwrap();
+    assert_eq!(panel.allocated_width() - x - icon.allocated_width(), 10);
+}
 fn click(app: &App) {
     let toggle = find(app.window.upcast_ref(), "toggle")
         .unwrap()
@@ -93,6 +99,7 @@ fn desktop_smoke() {
     assert!(find(app.window.upcast_ref(), "drag-handle")
         .unwrap()
         .is_mapped());
+    check_arrow(&panel);
     snapshot(&app, "compact");
     app.hover.cross(true);
     app.hover.cross(false);
@@ -244,6 +251,7 @@ fn desktop_smoke() {
         .emit_clicked();
     wait(550);
     check_hints(window, true);
+    check_arrow(&find(window, "lunette").unwrap());
     snapshot(&app, "light");
     // A saved theme may have identical foreground and background colors.
     let mut rose = light.clone();

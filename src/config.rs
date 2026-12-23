@@ -50,7 +50,7 @@ pub const NUM: [(&str, i32, i32, i32); 17] = [
     ("offset_x", 0, -16000, 16000),
     ("offset_y", 8, -16000, 16000),
     ("width", 126, 64, 800),
-    ("height", 20, 20, 120),
+    ("height", 30, 20, 120),
     ("expanded_width", 388, 220, 1000),
     ("radius", 18, 0, 60),
     ("opacity", 100, 20, 100),
@@ -101,7 +101,7 @@ impl Config {
             }
         }
         for (k, list, d) in [
-            ("font_weight", &WEIGHTS[..], WEIGHTS[2]),
+            ("font_weight", &WEIGHTS[..], WEIGHTS[3]),
             ("mascot_side", &SIDES[..], SIDES[0]),
             ("expression", &FACES[..], FACES[0]),
             ("mascot_skin", &SKINS[..], SKINS[0]),
@@ -259,7 +259,7 @@ mod tests {
         assert_eq!((c.s("font_family"), c.s("font_weight")), ("Inter", "Bold"));
         assert_eq!(
             Config::parse(r#"{"font_weight":999}"#).s("font_weight"),
-            "SemiBold"
+            "Bold"
         );
     }
     #[test]
@@ -267,9 +267,13 @@ mod tests {
         let c = Config::parse("{}");
         assert_eq!(
             (c.n("height"), c.n("mascot_size"), c.n("sleep_seconds")),
-            (20, 46, 15)
+            (30, 46, 15)
         );
-        assert_eq!(Config::parse(r#"{"height":34}"#).n("height"), 34);
+        let saved = Config::parse(r#"{"height":25,"font_weight":"SemiBold"}"#);
+        assert_eq!(
+            (saved.n("height"), saved.s("font_weight")),
+            (25, "SemiBold")
+        );
     }
     #[test]
     fn mascot_and_motion() {

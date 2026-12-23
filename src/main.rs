@@ -189,7 +189,11 @@ impl App {
         });
         let toggle = gtk::Button::new();
         toggle.set_widget_name("toggle");
-        toggle.set_size_request(c.n("width"), c.n("height"));
+        // Reserve the arrow hit area and spacing within the configured width.
+        let arrow = gtk::Button::new();
+        arrow.set_widget_name("toggle-arrow");
+        arrow.set_size_request(30, -1);
+        toggle.set_size_request(c.n("width") - 32, c.n("height"));
         let header = gtk::Box::new(gtk::Orientation::Horizontal, 5);
         header.set_halign(gtk::Align::Center);
         toggle.add(&header);
@@ -198,11 +202,11 @@ impl App {
         time.set_widget_name("header-time");
 
         let bar = gtk::Box::new(gtk::Orientation::Horizontal, 2);
-        bar.set_halign(gtk::Align::Center);
+
         let grip = self.drag_handle();
         bar.add(&grip);
         self.grip.replace(Some(grip));
-        bar.add(&toggle);
+        bar.pack_start(&toggle, true, true, 0);
         panel.add(&bar);
         let width = gtk::Revealer::new();
         let height = gtk::Revealer::new();
@@ -213,43 +217,42 @@ impl App {
             gtk::RevealerTransitionType::SlideDown
         });
         for r in [&height, &width] {
-            r.set_transition_duration(c.duration(350));
             r.set_reveal_child(expanded);
         }
         panel.add(&width);
         width.add(&height);
         let body = gtk::Box::new(gtk::Orientation::Vertical, 8);
         body.set_size_request(c.n("expanded_width"), -1);
+        body.set_widget_name("panel-body");
         height.add(&body);
         let home = gtk::Box::new(gtk::Orientation::Vertical, 8);
         let keys = c.keys();
         let mut tiles = Tiles::default();
         tiles.mascot = mascot::Mascot::new(c, startup);
         let buddy = gtk::Revealer::new();
-        // A horizontal revealer keeps its full height even when collapsed.
-        buddy.set_no_show_all(true);
-        buddy.connect_child_revealed_notify(|r| {
-            if !r.reveals_child() && !r.is_child_revealed() {
-                r.hide();
-            }
-        });
-        buddy.set_transition_duration(c.duration(225));
+        // Collapse both axes together so side-mounted Mimi never reserves her
+        // full height on the first or last frame of the transition.
+        let side = gtk::Revealer::new();
+        buddy.set_transition_type(gtk::RevealerTransitionType::SlideDown);
+        buddy.set_transition_duration(c.duration(250));
+        side.set_transition_duration(c.duration(250));
         if let Some(m) = &tiles.mascot {
             buddy.add(&m.button);
-            m.button.show_all();
-            buddy.set_transition_type(if c.s("mascot_side") == "Bawah" {
-                gtk::RevealerTransitionType::SlideDown
-            } else {
-                gtk::RevealerTransitionType::SlideRight
-            });
             if c.s("mascot_side") == "Bawah" {
                 buddy.set_halign(gtk::Align::Center);
                 root.add(&buddy);
             } else {
-                bar.add(&buddy);
-            }
-            if c.s("mascot_side") == "Kiri" {
-                bar.reorder_child(&buddy, 0);
+                let left = c.s("mascot_side") == "Kiri";
+                side.set_transition_type(if left {
+                    gtk::RevealerTransitionType::SlideLeft
+                } else {
+                    gtk::RevealerTransitionType::SlideRight
+                });
+                side.add(&buddy);
+                bar.add(&side);
+                if left {
+                    bar.reorder_child(&side, 0);
+                }
             }
         }
         for key in &keys {
@@ -277,34 +280,49 @@ impl App {
         let details = gtk::Box::new(gtk::Orientation::Horizontal, 5);
         details.add(&time);
         time.set_visible(keys.contains(&"clock"));
-        let up = gtk::Image::from_icon_name(Some("pan-up-symbolic"), gtk::IconSize::Menu);
-        details.add(&up);
-        let down = gtk::Image::from_icon_name(Some("pan-down-symbolic"), gtk::IconSize::Menu);
-        down.set_no_show_all(true);
-        down.show();
+        // Keep the arrow after all content, including a right-side mascot.
+        let chevron = gtk::Image::new();
+        chevron.set_widget_name("chevron");
+        arrow.add(&chevron);
+        bar.pack_end(&arrow, false, false, 0);
         if let Some(m) = tiles
             .music
             .as_ref()
             .filter(|_| c.0["compact_music"] == true)
         {
             compact.add(&m.summary);
-            down.set_visible(!m.summary.reveals_child());
-            let icon = down.clone();
-            m.summary
-                .connect_reveal_child_notify(move |s| icon.set_visible(!s.reveals_child()));
         }
-        compact.add(&down);
         pages.add_named(&compact, "compact");
         pages.add_named(&details, "details");
         pages.show_all();
         header.add(&pages);
         self.planner.mount(&header, &body, &home, &c);
-        let duration = c.duration(350) as u64;
+        // Give the panel room horizontally before the contents unfold.
+        // On collapse, tuck the contents away first.
+        let full = c.duration(350);
+        let quick = c.duration(265);
+        let duration = full as u64;
+        let content = body.style_context();
         let weak = Rc::downgrade(self);
         let closing = Rc::new(Cell::new(None::<glib::SourceId>));
+        let arrow_button = arrow.clone();
         let reveal = move |open: bool| {
+            let (icon, hint) = if open {
+                ("pan-up-symbolic", "Tutup panel")
+            } else {
+                ("pan-down-symbolic", "Buka panel")
+            };
+            chevron.set_from_icon_name(Some(icon), gtk::IconSize::Menu);
+            arrow_button.set_tooltip_text(Some(hint));
             if let Some(id) = closing.take() {
                 id.remove();
+            }
+            width.set_transition_duration(if open { quick } else { full });
+            height.set_transition_duration(if open { full } else { quick });
+            if open {
+                content.add_class("open");
+            } else {
+                content.remove_class("open");
             }
             pages.set_visible_child_name(if open { "details" } else { "compact" });
             width.set_no_show_all(!open);
@@ -380,23 +398,24 @@ impl App {
                 if app.docked.get() && !open {
                     app.window.hide();
                 }
-                if inside && tiles.mascot.is_some() {
-                    buddy.show();
-                }
-                buddy.set_reveal_child(inside && tiles.mascot.is_some());
+                let show = inside && tiles.mascot.is_some();
+                buddy.set_reveal_child(show);
+                side.set_reveal_child(show);
                 if app.expanded.replace(open) != open {
                     reveal(open);
                     app.set_live(&tiles, open);
                 }
             }
         });
-        self.bind_drag(&toggle);
-        let weak = Rc::downgrade(self);
-        toggle.connect_clicked(move |_| {
-            if let Some(a) = weak.upgrade() {
-                a.toggle_click();
-            }
-        });
+        for button in [&toggle, &arrow] {
+            self.bind_drag(button);
+            let weak = Rc::downgrade(self);
+            button.connect_clicked(move |_| {
+                if let Some(a) = weak.upgrade() {
+                    a.toggle_click();
+                }
+            });
+        }
         window.resize(1, 1);
         root.show_all();
         if !self.docked.get() || expanded {

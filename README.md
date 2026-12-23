@@ -14,13 +14,13 @@ Panel kecil untuk musik, agenda, pengingat, dan sesi fokus di Linux Mint.
 
 </div>
 
-Arahkan kursor ke bilah untuk membuka panel dan memunculkan Mimi. Geser keluar untuk menutupnya. Klik lagu atau panah juga bisa membuka panel. Jam muncul saat panel terbuka jika widget jam aktif. Klik lagi untuk menciutkan. Tombol roda gigi membuka **Preferensi**, dan tombol daya menutup aplikasi. Saat musik diputar, kamu bisa melihat lagu yang sedang berjalan tanpa berpindah jendela.
+Arahkan kursor ke bilah untuk membuka panel dan memunculkan Mimi. Geser keluar untuk menutupnya. Klik lagu atau panah di ujung kanan untuk membuka panel. Panah tetap terlihat saat musik diputar. Jam muncul saat panel terbuka jika widget jam aktif. Klik lagi untuk menciutkan. Tombol roda gigi membuka **Preferensi**, dan tombol daya menutup aplikasi. Saat musik diputar, kamu bisa melihat lagu yang sedang berjalan tanpa berpindah jendela.
 
 Lunette v0.5 ditulis dalam Rust dengan GTK 3. Target yang sudah diuji adalah **Linux Mint 22.3, Cinnamon, X11, x86_64**. Wayland dan desktop lain belum diuji. Tidak ada akun Lunette, telemetri, atau server web lokal.
 
 > GIF dan [gambar statis](docs/images/expanded.png) diambil dari aplikasi dengan pemutar simulasi, sampul orisinal, serta sinyal audio uji. Persentase CPU dan RAM di panel menunjukkan penggunaan seluruh komputer.
 
-Bilah ringkas memakai tinggi bawaan 20 px. Sembilan batang spektrum menonjolkan bass di kiri dan rentang vokal di tengah hingga kanan. Instrumen pada frekuensi yang sama ikut terlihat. Mimi berukuran 46 px dan melompat lebih tinggi mengikuti bass saat spektrum aktif. Pengaturan tersimpan tetap berlaku.
+Bilah ringkas memakai tinggi bawaan 30 px. Sembilan batang spektrum menonjolkan bass di kiri dan rentang vokal di tengah hingga kanan. Instrumen pada frekuensi yang sama ikut terlihat. Mimi berukuran 46 px dan melompat lebih tinggi mengikuti bass saat spektrum aktif. Pengaturan tersimpan tetap berlaku.
 
 ## Kenalan dengan Mimi
 
@@ -180,9 +180,9 @@ Preset **Tipis** (35%), **Sedang** (65%) dan **Pekat** (90%) menjaga opasitas se
 ## Tampilan dan data lokal
 
 - **Widget** mengatur isi panel utama, posisi, format jam, dan opsi selalu di atas. **Alat** mengatur musik, tab tambahan, dan notifikasi.
-- **Ukuran & posisi** mengatur monitor, jarak dari tepi, ukuran dan animasi. Setel **Animasi** ke `0` untuk mematikan transisi.
+- **Ukuran & posisi** mengatur monitor, jarak dari tepi, ukuran dan animasi. Panel melebar sambil membuka dan isinya muncul bertahap. Setel **Animasi** ke `0` untuk mematikan transisi.
 - **Tema** menyediakan preset Gelap dan Terang, pilihan font dan ketebalan (Regular hingga Bold), serta pengaturan latar, teks, aksen, dan warna sekunder. Dua warna terakhir membentuk gradasi spektrum.
-  Default baru memakai Ubuntu Sans SemiBold dengan jam dan judul lebih tebal. Pilihan font yang sudah tersimpan tetap berlaku.
+  Default baru memakai Ubuntu Sans Bold dengan jam dan judul lebih tebal. Pilihan font yang sudah tersimpan tetap berlaku.
 - Setelah menyimpan Preferensi, pengaturan ada di `$XDG_CONFIG_HOME/lunette/` atau `~/.config/lunette/`. File `config.json` berisi pengaturan, `custom.css` berisi gaya opsional, dan `planner.json` berisi tugas serta catatan dalam teks biasa. Jangan unggah folder ini ke GitHub.
 
 Lihat [contoh konfigurasi dan GTK CSS](docs/customization.md) untuk pengaturan manual dan urutan widget. Untuk tes, arsitektur, serta batasan platform, baca [panduan pengembangan](docs/development.md).
