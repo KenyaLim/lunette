@@ -63,6 +63,11 @@ fn desktop_smoke() {
     wait(1500);
     let initial = (app.window.size(), app.window.position());
     measure(&app, "compact");
+    let header_time = find(app.window.upcast_ref(), "header-time").unwrap();
+    assert!(!header_time.is_visible());
+    let bunny = find(app.window.upcast_ref(), "mascot").unwrap();
+    let panel = find(app.window.upcast_ref(), "lunette").unwrap();
+    assert!(bunny.allocation().y() >= panel.allocated_height());
     snapshot(&app, "compact");
     find(app.window.upcast_ref(), "mascot")
         .unwrap()
@@ -74,6 +79,7 @@ fn desktop_smoke() {
     snapshot(&app, "jump");
     click(&app);
     assert!(app.window.size().1 > (initial.0).1);
+    assert!(header_time.is_visible());
     measure(&app, "expanded");
     if std::env::var_os("LUNETTE_TEST_IMAGES").is_some() {
         wait(1450);

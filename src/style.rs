@@ -10,6 +10,13 @@ pub fn css(c: &Config) -> String {
     } else {
         (c.s("foreground"), c.s("accent"), c.s("secondary"))
     };
+    let weight = match c.s("font_weight") {
+        "Regular" => 400,
+        "Medium" => 500,
+        "Bold" => 700,
+        _ => 600,
+    };
+    let heading = (weight + 200).min(900);
     format!(
         r#"
 #lunette {{
@@ -18,10 +25,11 @@ pub fn css(c: &Config) -> String {
  box-shadow:inset 0 1px alpha({fg}, {line});
  border-radius: {radius}px;
 }}
-#lunette label, #lunette button {{
+#lunette label, #lunette button, #lunette entry, #lunette textview text {{
  color: {fg};
  font-size: {font}px;
- font-family: "{family}", sans-serif;
+ font-family: "{family}", "Noto Sans", sans-serif;
+ font-weight: {weight};
 }}
 #lunette button {{
  background: transparent;
@@ -34,7 +42,7 @@ pub fn css(c: &Config) -> String {
  border-radius: 12px;
 }}
 #lunette button:hover {{ background: alpha({blue}, 0.16); }}
-#lunette #toggle label {{ color: {pink}; font-weight: bold; }}
+#lunette #toggle label {{ color: {pink}; font-weight: {heading}; }}
 #lunette #system, #lunette #clock {{ color: {blue}; }}
 #lunette #media, #lunette #calendar {{
  background-color: alpha({fg}, 0.07);
@@ -45,10 +53,10 @@ pub fn css(c: &Config) -> String {
 #lunette #calendar viewport, #lunette #calendar scrolledwindow {{background:transparent; border:none;}}
 #lunette #calendar button {{padding: 3px 5px;}}
 #lunette #selected-day {{background: {pink};}}
-#lunette #selected-day label {{color:{bg};font-weight:bold;}}
-#lunette #toggle #now-playing {{color:{fg};font-weight:normal;}}
+#lunette #selected-day label {{color:{bg};font-weight:{heading};}}
+#lunette #toggle #now-playing {{color:{fg};font-weight:{weight};}}
 #lunette #artist, #lunette #system, #lunette #day label {{font-size:{small}px;color:{blue};}}
-#lunette #song {{font-weight:bold;}}
+#lunette #song {{font-weight:{heading};}}
 #lunette button image {{color:{fg};}}
 #lunette #album-art {{color:{pink};}}
 #lunette #media #play-pause {{background:alpha({pink},0.23);}}
@@ -56,7 +64,7 @@ pub fn css(c: &Config) -> String {
 #lunette #tabs button {{padding:5px 8px;transition:background-color {ms}ms ease-out;}}
 #lunette #tabs label {{font-size:{small}px;}}
 #lunette #tabs button:checked,#lunette #focus-start,#lunette #primary {{background-color:{pink};}}
-#lunette #tabs button:checked label,#lunette #focus-start label,#lunette #primary label {{color:{bg};font-weight:bold;}}
+#lunette #tabs button:checked label,#lunette #focus-start label,#lunette #primary label {{color:{bg};font-weight:{heading};}}
 #lunette #tool entry,#lunette #tool spinbutton,#lunette #tool combobox button,#lunette #tool textview {{
 background:alpha({fg},0.10);border:1px solid alpha({fg},0.12);border-radius:9px;box-shadow:none;color:{fg};font-size:{font}px;}}
 #lunette #tool text,#lunette #tool viewport,#lunette #tool scrolledwindow {{background:transparent;color:{fg};border:none;}}
@@ -64,14 +72,14 @@ background:alpha({fg},0.10);border:1px solid alpha({fg},0.12);border-radius:9px;
 #lunette #tool progressbar trough {{background:alpha({fg},0.13);border:none;min-height:5px;}}
 #lunette #tool progressbar progress {{background:{pink};border:none;min-height:5px;}}
 #lunette #tool progressbar text {{color:{fg};}}
-#lunette #countdown {{font-size:36px;font-weight:bold;color:{pink};}}
+#lunette #countdown {{font-size:36px;font-weight:{heading};color:{pink};}}
 #lunette #when,#lunette #toggle #alert {{color:{blue};font-size:{small}px;}}
-#lunette #mascot {{padding:0;min-width:0;min-height:0;}}
-#lunette #mascot:hover {{background:alpha({pink},0.10);}}
+#mascot {{background:transparent;border:none;box-shadow:none;padding:0;min-width:0;min-height:0;}}
+#mascot:hover {{background:alpha({pink},0.10);}}
 #lunette #system label {{font-size:{small}px;color:{blue};}}
-#lunette #battery label {{color:{pink};font-weight:bold;}}
+#lunette #battery label {{color:{pink};font-weight:{heading};}}
 #preferences {{background-color:{bg};}}
-#preferences label {{font-family:"{family}",sans-serif;}}
+#preferences label {{font-family:"{family}","Noto Sans",sans-serif;font-weight:{weight};}}
 #lunette #toggle:hover {{background-color:alpha({pink},0.15);}}
 #lunette button {{transition:background-color {ms}ms ease-out;}}
 "#,

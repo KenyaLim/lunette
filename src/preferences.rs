@@ -212,6 +212,16 @@ pub fn open_in(
     font.set_font(&format!("{} 11", c.s("font_family")));
     font.set_show_size(false);
     field(&grid, "Jenis huruf", &font);
+    let weight = gtk::ComboBoxText::new();
+    for name in WEIGHTS {
+        weight.append(Some(name), name);
+    }
+    weight.set_active_id(Some(c.s("font_weight")));
+    field(&grid, "Ketebalan huruf", &weight);
+    fields.push((
+        "font_weight",
+        Box::new(move || json!(weight.active_id().unwrap().as_str())),
+    ));
     let old = c.s("font_family").to_owned();
     fields.push((
         "font_family",

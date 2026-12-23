@@ -24,7 +24,8 @@ pub const REACTIONS: [(&str, &str); 10] = [
     ("sleep", "Tidur saat tidak aktif"),
     ("greet", "Salam pembuka"),
 ];
-pub const SIDES: [&str; 2] = ["Kiri", "Kanan"];
+pub const WEIGHTS: [&str; 4] = ["Regular", "Medium", "SemiBold", "Bold"];
+pub const SIDES: [&str; 3] = ["Bawah", "Kiri", "Kanan"];
 pub const FACES: [&str; 4] = ["Otomatis", "Lembut", "Ceria", "Mengantuk"];
 pub const SKINS: [&str; 2] = ["Mimi", "Gambar lokal"];
 pub const LIGHT: [&str; 4] = ["#FFF6FA", "#32273B", "#97375F", "#345D90"];
@@ -100,6 +101,7 @@ impl Config {
             }
         }
         for (k, list, d) in [
+            ("font_weight", &WEIGHTS[..], WEIGHTS[2]),
             ("mascot_side", &SIDES[..], SIDES[0]),
             ("expression", &FACES[..], FACES[0]),
             ("mascot_skin", &SKINS[..], SKINS[0]),
@@ -115,7 +117,7 @@ impl Config {
                 && s.len() <= 80
                 && s.chars().all(|c| c.is_alphanumeric() || " -_.".contains(c))
         }) {
-            v["font_family"] = json!("Noto Sans");
+            v["font_family"] = json!("Ubuntu Sans");
         }
         if !v["mascot_path"].as_str().is_some_and(|s| {
             s.is_empty() || (s.starts_with('/') && s.len() <= 4096 && !s.contains('\0'))
@@ -213,6 +215,15 @@ mod tests {
         assert_eq!(Config::load(&hidden.0.to_string()).keys(), hidden.keys());
     }
     #[test]
+    fn typography() {
+        let c = Config::parse(r#"{"font_family":"Inter","font_weight":"Bold"}"#);
+        assert_eq!((c.s("font_family"), c.s("font_weight")), ("Inter", "Bold"));
+        assert_eq!(
+            Config::parse(r#"{"font_weight":999}"#).s("font_weight"),
+            "SemiBold"
+        );
+    }
+    #[test]
     fn mascot_and_motion() {
         let c = Config::parse(
             r#"{"font_family":"bad; }","mascot_size":800,"mascot_speed":0,"expression":123,"mascot_path":"relative"}"#,
@@ -224,7 +235,7 @@ mod tests {
                 c.n("mascot_speed"),
                 c.s("mascot_path")
             ),
-            ("Noto Sans", 96, 25, "")
+            ("Ubuntu Sans", 96, 25, "")
         );
         assert_eq!(
             (c.duration(350), c.duration(175), c.duration(225)),

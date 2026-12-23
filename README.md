@@ -6,7 +6,7 @@
 
 Panel kecil untuk musik, agenda, pengingat, dan sesi fokus di Linux Mint.
 
-![Lunette ringkas dengan jam, sampul album, judul lagu, dan spektrum mini](docs/images/compact.png)
+![Lunette ringkas dengan sampul album, judul lagu, dan spektrum mini](docs/images/compact.png)
 
 ![Panel Lunette dengan sampul album dan spektrum audio bergerak](docs/images/music.gif)
 
@@ -14,7 +14,7 @@ Panel kecil untuk musik, agenda, pengingat, dan sesi fokus di Linux Mint.
 
 </div>
 
-Klik jam untuk membuka panel. Klik lagi untuk menciutkan. Tombol roda gigi membuka **Preferensi**, dan tombol daya menutup aplikasi. Saat musik diputar, kamu bisa melihat lagu yang sedang berjalan tanpa berpindah jendela.
+Klik lagu atau panah untuk membuka panel. Jam muncul saat panel terbuka jika widget jam aktif. Klik lagi untuk menciutkan. Tombol roda gigi membuka **Preferensi**, dan tombol daya menutup aplikasi. Saat musik diputar, kamu bisa melihat lagu yang sedang berjalan tanpa berpindah jendela.
 
 Lunette v0.5 ditulis dalam Rust dengan GTK 3. Target yang sudah diuji adalah **Linux Mint 22.3, Cinnamon, X11, x86_64**. Wayland dan desktop lain belum diuji. Tidak ada akun Lunette, telemetri, atau server web lokal.
 
@@ -22,7 +22,7 @@ Lunette v0.5 ditulis dalam Rust dengan GTK 3. Target yang sudah diuji adalah **L
 
 ## Kenalan dengan Mimi
 
-Klik kelinci untuk membuatnya melompat. Arahkan kursor ke Mimi untuk menggerakkan telinganya. Saat musik diputar, Mimi ikut bergoyang. Wajahnya berubah ketika baterai lemah atau sedang diisi. Setelah dua menit tanpa interaksi dengan Mimi atau jam, ia tidur jika musik berhenti.
+Mimi berada di bawah tengah panel secara default. Klik kelinci untuk membuatnya melompat. Arahkan kursor ke Mimi untuk menggerakkan telinganya. Saat musik diputar, Mimi ikut bergoyang. Wajahnya berubah ketika baterai lemah atau sedang diisi. Setelah dua menit tanpa interaksi dengan Mimi atau bilah atas, ia tidur jika musik berhenti.
 
 Di **Preferensi → Maskot**, atur ukuran, sisi, ekspresi, kecepatan dan reaksi satu per satu. Kamu juga bisa memakai PNG atau JPEG sendiri. Baca [panduan maskot](docs/mascot.md) atau edit [vektor Mimi](assets/mimi.svg).
 
@@ -102,7 +102,7 @@ Buka **Preferensi → Widget → Musik**, lalu putar lagu di pemutar yang menduk
 | Judul kosong | Jalankan `busctl --user list \| grep org.mpris.MediaPlayer2` saat lagu diputar. Pastikan pemutar menyediakan kontrol media desktop. |
 | Hanya terlihat ikon piringan | Pastikan `curl` tersedia dan sampul daring aktif. Beberapa pemutar tidak mengirim gambar atau memakai format dan host lain. |
 | Grafik datar | Cek `command -v parec` dan `pactl list short sources`. Pastikan ada monitor keluaran dan suara sedang diputar. Setelah mengganti perangkat audio, jeda lalu putar lagi. |
-| Panel ringkas hanya menampilkan jam | Aktifkan **Widget → Lagu saat ringkas** dan pastikan lagu tidak dijeda. |
+| Panel ringkas hanya menampilkan panah | Aktifkan **Widget → Lagu saat ringkas** dan pastikan lagu tidak dijeda. |
 
 ## Galeri
 
@@ -138,7 +138,8 @@ Lunette membaca kalender Google yang aktif di Evolution Data Server lewat helper
 
 - **Widget** mengatur isi panel utama, posisi, format jam, dan opsi selalu di atas. **Alat** mengatur musik, tab tambahan, dan notifikasi.
 - **Ukuran & posisi** mengatur monitor, jarak dari tepi, ukuran, animasi, dan transparansi. Turunkan **Latar (%)** agar teks tetap jelas. Setel **Animasi** ke `0` untuk mematikan transisi.
-- **Tema** menyediakan preset Gelap dan Terang, pilihan font, serta pengaturan latar, teks, aksen, dan warna sekunder. Dua warna terakhir membentuk gradasi spektrum.
+- **Tema** menyediakan preset Gelap dan Terang, pilihan font dan ketebalan (Regular hingga Bold), serta pengaturan latar, teks, aksen, dan warna sekunder. Dua warna terakhir membentuk gradasi spektrum.
+  Default baru memakai Ubuntu Sans SemiBold dengan jam dan judul lebih tebal. Pilihan font yang sudah tersimpan tetap berlaku.
 - Setelah menyimpan Preferensi, pengaturan ada di `$XDG_CONFIG_HOME/lunette/` atau `~/.config/lunette/`. File `config.json` berisi pengaturan, `custom.css` berisi gaya opsional, dan `planner.json` berisi tugas serta catatan dalam teks biasa. Jangan unggah folder ini ke GitHub.
 
 Lihat [contoh konfigurasi dan GTK CSS](docs/customization.md) untuk pengaturan manual dan urutan widget. Untuk tes, arsitektur, serta batasan platform, baca [panduan pengembangan](docs/development.md).

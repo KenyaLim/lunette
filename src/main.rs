@@ -131,7 +131,26 @@ impl App {
         }
         let panel = gtk::Box::new(gtk::Orientation::Vertical, 0);
         panel.set_widget_name("lunette");
-        window.add(&panel);
+        let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        window.add(&root);
+        root.add(&panel);
+        // Transparent space beside the hanging mascot should pass clicks to X11.
+        let weak_window = window.downgrade();
+        root.connect_size_allocate(move |root, _| {
+            if let Some(window) = weak_window.upgrade() {
+                let rects: Vec<_> = root
+                    .children()
+                    .iter()
+                    .map(|child| {
+                        let a = child.allocation();
+                        gtk::cairo::RectangleInt::new(a.x(), a.y(), a.width(), a.height())
+                    })
+                    .collect();
+                window.input_shape_combine_region(Some(&gtk::cairo::Region::create_rectangles(
+                    &rects,
+                )));
+            }
+        });
         let toggle = gtk::Button::new();
         toggle.set_widget_name("toggle");
         toggle.set_size_request(c.n("width"), c.n("height"));
@@ -139,6 +158,8 @@ impl App {
         header.set_halign(gtk::Align::Center);
         toggle.add(&header);
         let time = gtk::Label::new(Some("Lunette"));
+        time.set_no_show_all(true);
+        time.set_widget_name("header-time");
         header.add(&time);
         let bar = gtk::Box::new(gtk::Orientation::Horizontal, 2);
         bar.set_halign(gtk::Align::Center);
@@ -166,7 +187,12 @@ impl App {
         let mut tiles = Tiles::default();
         tiles.mascot = mascot::Mascot::new(c, startup);
         if let Some(m) = &tiles.mascot {
-            bar.add(&m.button);
+            if c.s("mascot_side") == "Bawah" {
+                m.button.set_halign(gtk::Align::Center);
+                root.add(&m.button);
+            } else {
+                bar.add(&m.button);
+            }
             if c.s("mascot_side") == "Kiri" {
                 bar.reorder_child(&m.button, 0);
             }
@@ -184,10 +210,29 @@ impl App {
         }
         self.planner.mount(&header, &body, &home, &c);
         let arrow = gtk::Image::new();
+        arrow.set_no_show_all(true);
         header.add(&arrow);
+        let summary = tiles
+            .music
+            .as_ref()
+            .filter(|_| c.0["compact_music"] == true)
+            .map(|m| m.summary.clone());
+        if let Some(summary) = &summary {
+            let icon = arrow.clone();
+            let weak = Rc::downgrade(self);
+            summary.connect_reveal_child_notify(move |s| {
+                if let Some(app) = weak.upgrade() {
+                    icon.set_visible(app.expanded.get() || !s.reveals_child());
+                }
+            });
+        }
+        let header_time = time.clone();
+        let clock_enabled = keys.contains(&"clock");
         let duration = c.duration(350) as u64;
         let weak = Rc::downgrade(self);
         let reveal = move |open: bool| {
+            header_time.set_visible(open && clock_enabled);
+            arrow.set_visible(open || !summary.as_ref().is_some_and(|s| s.reveals_child()));
             compact.set_visible(!open);
             width.set_no_show_all(!open);
             if open {
@@ -262,7 +307,7 @@ impl App {
         });
         window.resize(1, 1);
         window.show_all();
-        let (_, size) = panel.preferred_size();
+        let (_, size) = root.preferred_size();
         self.place(size.width, size.height);
     }
 }

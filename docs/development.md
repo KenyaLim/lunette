@@ -70,7 +70,7 @@ multi-monitor placement still need testing.
 
 ## Verification for 0.5
 
-22 Rust unit tests, 3 Python calendar tests and a separate Cinnamon X11
+23 Rust unit tests, 3 Python calendar tests and a separate Cinnamon X11
 smoke test passed. The smoke test clicks Mimi independently, opens and
 collapses the panel, exercises planner pages and preferences, switches
 to a light palette with a larger right-hand mascot, then disables it.
