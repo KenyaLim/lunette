@@ -72,6 +72,7 @@ impl Agenda {
                 b.set_label("Buka Akun Daring di pengaturan");
             }
         });
+        head.add(&crate::icons::illustration("calendar", 23));
         head.pack_start(&accounts, false, false, 0);
         card.add(&head);
         let strip = gtk::Box::new(gtk::Orientation::Horizontal, 2);

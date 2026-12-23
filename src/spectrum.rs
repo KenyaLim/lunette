@@ -118,7 +118,20 @@ impl Drop for Capture {
         }
     }
 }
+// Send only seven quantized levels to Cinnamon, never audio samples.
+fn panel_bands(frame: Frame) -> Vec<u8> {
+    (0..7)
+        .map(|i| {
+            let peak = frame[i * BANDS / 7..(i + 1) * BANDS / 7]
+                .iter()
+                .copied()
+                .fold(0f32, f32::max);
+            (peak * 20.).round() as u8
+        })
+        .collect()
+}
 pub struct Meter {
+    panel: RefCell<Option<gtk::gio::SimpleAction>>,
     pub small: gtk::DrawingArea,
     pub large: gtk::DrawingArea,
     playing: Cell<bool>,
@@ -128,6 +141,7 @@ pub struct Meter {
 impl Meter {
     pub fn new(c: &crate::config::Config) -> Rc<Self> {
         let meter = Rc::new(Self {
+            panel: RefCell::default(),
             small: gtk::DrawingArea::new(),
             large: gtk::DrawingArea::new(),
             playing: Cell::new(false),
@@ -192,8 +206,22 @@ impl Meter {
         self.playing.set(playing);
         self.sync();
     }
+    pub fn set_panel(self: &Rc<Self>, action: Option<gtk::gio::SimpleAction>) {
+        self.panel.replace(action);
+        self.publish(self.frame.get());
+        self.sync();
+    }
+    fn publish(&self, frame: Frame) {
+        if let Some(a) = self.panel.borrow().as_ref() {
+            let levels = panel_bands(frame).to_variant();
+            if a.state().as_ref() != Some(&levels) {
+                a.set_state(&levels);
+            }
+        }
+    }
     fn display(&self, frame: Frame) {
         if self.frame.replace(frame) != frame {
+            self.publish(frame);
             for area in [&self.small, &self.large] {
                 if area.is_mapped() {
                     area.queue_draw();
@@ -202,7 +230,9 @@ impl Meter {
         }
     }
     fn sync(self: &Rc<Self>) {
-        if !self.playing.get() || !(self.small.is_mapped() || self.large.is_mapped()) {
+        if !self.playing.get()
+            || !(self.panel.borrow().is_some() || self.small.is_mapped() || self.large.is_mapped())
+        {
             self.run.take();
             self.display([0.; BANDS]);
             return;
@@ -249,6 +279,14 @@ impl Meter {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn seven_panel_bands() {
+        let mut frame = [0.; BANDS];
+        assert_eq!(panel_bands(frame), vec![0; 7]);
+        frame[0] = 1.;
+        frame[31] = 0.5;
+        assert_eq!(panel_bands(frame), vec![20, 0, 0, 0, 0, 0, 10]);
+    }
     #[test]
     fn silent() {
         assert_eq!(spectrum(&[0; N * 2]), [0.; BANDS]);

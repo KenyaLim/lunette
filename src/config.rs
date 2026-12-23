@@ -171,6 +171,12 @@ impl Config {
             .filter_map(Value::as_str)
             .collect()
     }
+    pub fn set_position(&mut self, monitor: i32, x: i32, y: i32) {
+        self.0["position"] = json!("top-center");
+        self.0["monitor"] = json!(monitor);
+        self.0["offset_x"] = json!(x.clamp(-16000, 16000));
+        self.0["offset_y"] = json!(y.clamp(0, 16000));
+    }
     pub fn place(&self, (x, y, w, h): (i32, i32, i32, i32), width: i32, height: i32) -> (i32, i32) {
         let dx = (w - width).max(0);
         let dy = (h - height).max(0);
@@ -274,6 +280,15 @@ mod tests {
         }
         fs::remove_file(dir.join("config.json")).unwrap();
         fs::remove_dir(dir).unwrap();
+    }
+    #[test]
+    fn drag_and_reset() {
+        let mut c = Config::parse(r#"{"position":"bottom-left","font_size":17}"#);
+        c.set_position(1, -100, 60);
+        assert_eq!(c.place((-1000, 30, 1000, 700), 200, 50), (-700, 90));
+        c.set_position(-1, 0, 8);
+        assert_eq!(c.place((0, 30, 1000, 700), 200, 50), (400, 38));
+        assert_eq!(c.n("font_size"), 17);
     }
     #[test]
     fn placement() {

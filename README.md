@@ -14,7 +14,7 @@ Panel kecil untuk musik, agenda, pengingat, dan sesi fokus di Linux Mint.
 
 </div>
 
-Klik lagu atau panah untuk membuka panel. Jam muncul saat panel terbuka jika widget jam aktif. Klik lagi untuk menciutkan. Tombol roda gigi membuka **Preferensi**, dan tombol daya menutup aplikasi. Saat musik diputar, kamu bisa melihat lagu yang sedang berjalan tanpa berpindah jendela.
+Arahkan kursor ke bilah untuk membuka panel dan memunculkan Mimi. Geser keluar untuk menutupnya. Klik lagu atau panah juga bisa membuka panel. Jam muncul saat panel terbuka jika widget jam aktif. Klik lagi untuk menciutkan. Tombol roda gigi membuka **Preferensi**, dan tombol daya menutup aplikasi. Saat musik diputar, kamu bisa melihat lagu yang sedang berjalan tanpa berpindah jendela.
 
 Lunette v0.5 ditulis dalam Rust dengan GTK 3. Target yang sudah diuji adalah **Linux Mint 22.3, Cinnamon, X11, x86_64**. Wayland dan desktop lain belum diuji. Tidak ada akun Lunette, telemetri, atau server web lokal.
 
@@ -22,7 +22,7 @@ Lunette v0.5 ditulis dalam Rust dengan GTK 3. Target yang sudah diuji adalah **L
 
 ## Kenalan dengan Mimi
 
-Mimi berada di bawah tengah panel secara default. Klik kelinci untuk membuatnya melompat. Arahkan kursor ke Mimi untuk menggerakkan telinganya. Saat musik diputar, Mimi ikut bergoyang. Wajahnya berubah ketika baterai lemah atau sedang diisi. Setelah dua menit tanpa interaksi dengan Mimi atau bilah atas, ia tidur jika musik berhenti.
+Mimi hanya muncul saat kursor berada di Lunette. Posisi bawaannya di bawah tengah panel. Klik kelinci untuk membuatnya melompat. Arahkan kursor ke Mimi untuk menggerakkan telinganya. Saat musik diputar, Mimi ikut bergoyang. Wajahnya berubah ketika baterai lemah atau sedang diisi. Setelah dua menit tanpa interaksi dengan Mimi atau bilah atas, ia tidur jika musik berhenti.
 
 Di **Preferensi → Maskot**, atur ukuran, sisi, ekspresi, kecepatan dan reaksi satu per satu. Kamu juga bisa memakai PNG atau JPEG sendiri. Baca [panduan maskot](docs/mascot.md) atau edit [vektor Mimi](assets/mimi.svg).
 
@@ -68,6 +68,19 @@ realpath ./run.sh
 
 Pilih jeda sekitar tiga detik. Cukup buat satu entri. Jika folder dipindahkan, sesuaikan path di Startup Applications.
 
+### 4. Seret atau pasang di panel Cinnamon
+
+**Mode mengambang** — Cari **enam titik biru di kiri bilah**. Saat kursor berubah menjadi tangan, tahan tombol kiri, seret, lalu lepas. Judul lagu atau jam juga bisa diseret. Lunette menyimpan monitor dan posisi di `config.json`. Klik ikon rumah di bagian bawah dashboard untuk kembali ke tengah atas monitor utama, 8 px dari tepi area kerja. Pengaturan lain tetap tersimpan.
+
+**Mode panel** — Setelah build, jalankan `./install-applet.sh` tanpa sudo. Tutup versi lama lewat tombol daya sebelum menjalankan versi baru.
+
+1. Klik kanan panel Cinnamon → **Applets → Kelola**. Cari **Lunette** lalu tekan **+**.
+2. Klik ikon Mimi atau judul lagu untuk membuka dashboard. Jika Lunette belum berjalan, klik akan menjalankan binary dari folder proyek. Panel vertikal menyembunyikan teks judul.
+3. Klik kanan Lunette → **Mode edit panel · seret applet**. Seret applet lalu matikan mode edit lewat klik kanan panel Cinnamon.
+4. Lepas Lunette dari panel untuk kembali ke bilah mengambang. Reset lewat menu klik kanan applet saat Lunette berjalan mengatur lokasi mengambang berikutnya. Cinnamon yang mengatur urutan applet.
+
+Applet dipasang di `~/.local/share/cinnamon/applets/lunette@kenyalim/` atau direktori data XDG. Jika folder proyek pindah atau kode applet berubah, lepas applet, jalankan kembali installer dan tambahkan lagi. Mode panel menampilkan Mimi, judul lagu dan tujuh batang spektrum pink–biru. Untuk melihat sampul dan kontrol lengkap, klik applet. Jika grafik belum muncul, aktifkan **Preferensi → Alat → Spektrum audio** dan **Spektrum saat ringkas**. Pastikan lagu diputar dan `parec` tersedia.
+
 ### Pembaruan
 
 Tutup Lunette lewat tombol daya dan simpan perubahan kode lokal sebelum memperbarui.
@@ -89,7 +102,7 @@ Buka **Preferensi → Widget → Musik**, lalu putar lagu di pemutar yang menduk
 | Sampul album | Menampilkan gambar kecil di panel ringkas dan sampul lebih besar di tab Utama. |
 | Sampul daring (HTTPS) | Mengizinkan unduhan dari layanan gambar yang didukung. Matikan untuk memakai gambar lokal saja. |
 | Spektrum audio | Menampilkan 32 pita frekuensi yang mengikuti suara keluaran komputer. |
-| Spektrum saat ringkas | Menampilkan lima pita di samping judul lagu. Matikan agar pemantauan audio berhenti saat panel ditutup. |
+| Spektrum saat ringkas | Menampilkan lima pita pada bilah mengambang atau tujuh di applet Cinnamon. Matikan agar pemantauan audio berhenti saat panel ditutup. |
 
 **Sampul** berasal dari metadata `mpris:artUrl`. Lunette mendukung PNG dan JPEG hingga 5 MiB, dari file lokal atau host HTTPS terpilih seperti `i.scdn.co` dan `i.ytimg.com`. Gambar diproses di memori. Jika gambar tidak tersedia, Lunette menampilkan ikon piringan. Mengaktifkan sampul daring membuat permintaan langsung ke penyedia gambar.
 

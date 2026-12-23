@@ -1,0 +1,7 @@
+{
+  "uuid": "lunette@kenyalim",
+  "name": "Lunette",
+  "description": "Lagu yang diputar dan akses ke dashboard Lunette",
+  "icon": "audio-x-generic-symbolic",
+  "max-instances": 1
+}

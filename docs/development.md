@@ -70,7 +70,7 @@ multi-monitor placement still need testing.
 
 ## Verification for 0.5
 
-23 Rust unit tests, 3 Python calendar tests and a separate Cinnamon X11
+26 Rust unit tests, 3 Python calendar tests and a separate Cinnamon X11
 smoke test passed. The smoke test clicks Mimi independently, opens and
 collapses the panel, exercises planner pages and preferences, switches
 to a light palette with a larger right-hand mascot, then disables it.
@@ -89,3 +89,30 @@ resident memory of the process so far. Neither value includes helpers.
 The animated header costs CPU while awake. The small memory differences
 are within normal run-to-run variation. Disable animations to save CPU.
 Charging and low battery transitions were tested with simulated inputs.
+
+The hover update hides Mimi in compact mode, so the earlier compact
+benchmark with Mimi awake is historical. The X11 test drives the hover
+controller with simulated entry, exit and reversal while ignoring the
+desktop pointer. Check physical pointer crossings separately on Cinnamon.
+
+### Cinnamon panel and positioning
+
+The GTK smoke test checks a simulated drop, the home button and the saved
+position in a temporary directory. To also test the D-Bus bridge, run
+the following command on X11. Use a private session bus to avoid taking
+ownership of a live applet's name.
+
+```sh
+dbus-run-session -- env LUNETTE_ISOLATED_BUS=1 cargo test --release --locked -- --ignored --nocapture
+```
+
+The Cinnamon applet owns io.github.lunette.Cinnamon while loaded. Rust
+exports track and bands states and toggle, center and meter-visible actions
+at io.github.lunette.Desktop, /io/github/lunette/Panel. No extra media
+polling or audio capture runs in the applet. Removing the applet releases
+the name and restores the floating window.
+
+The isolated X11 bridge test passed. CJS received track changes and sent
+click coordinates with a simulated panel. CJS drew seven bars via Cairo. Synthetic PCM verified changing D-Bus levels while GTK was hidden and an empty array when the applet unmapped. The live Cinnamon applet registered and the running release exported seven nonzero band values. Physical pointer dragging,
+multi-monitor movement and rendering inside the live Cinnamon panel
+still need manual verification.

@@ -18,7 +18,7 @@ pub struct Mascot {
     renderer: RefCell<Box<dyn Renderer>>,
     pose: Cell<Pose>,
     inputs: RefCell<Inputs>,
-    started: Instant,
+    started: Cell<Option<Instant>>,
     active: Cell<Instant>,
     last: Cell<Instant>,
     jump: Cell<Option<Instant>>,
@@ -63,7 +63,7 @@ impl Mascot {
                 startup: startup && c.duration(350) > 0,
                 ..Inputs::default()
             }),
-            started: now,
+            started: Cell::default(),
             active: Cell::new(now),
             last: Cell::new(now),
             jump: Cell::default(),
@@ -125,7 +125,10 @@ impl Mascot {
         let w = Rc::downgrade(&m);
         m.area.connect_map(move |_| {
             if let Some(m) = w.upgrade() {
-                m.animate();
+                if m.started.get().is_none() {
+                    m.started.set(Some(Instant::now()));
+                }
+                m.activity();
                 m.read_power();
             }
         });
@@ -208,7 +211,13 @@ impl Mascot {
         let mut inputs = self.inputs.borrow_mut();
         inputs.inactive = self.active.get().elapsed().as_secs_f64();
         inputs.jump_age = self.jump.get().map(|t| t.elapsed().as_secs_f64() * speed);
-        let t = self.started.elapsed().as_secs_f64() * speed;
+        let t = self
+            .started
+            .get()
+            .unwrap_or_else(Instant::now)
+            .elapsed()
+            .as_secs_f64()
+            * speed;
         let (goal, delay) = inputs.target(&self.config, t, moving);
         let state = inputs.state(&self.config, t);
         drop(inputs);

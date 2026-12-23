@@ -1,6 +1,6 @@
 # Mimi · maskot Lunette 0.5
 
-Klik Mimi untuk melompat. Klik lagu atau panah untuk membuka panel. Keduanya memiliki tombol terpisah agar kontrol musik tetap bisa digunakan.
+Arahkan kursor ke bilah selama 90 ms untuk membuka panel dan memunculkan Mimi. Setelah kursor keluar selama 220 ms, panel dan Mimi mulai menutup. Masuk lagi untuk membatalkan penutupan. Klik Mimi untuk melompat. Klik lagu atau panah untuk membuka panel. Keduanya memiliki tombol terpisah agar kontrol musik tetap bisa digunakan.
 
 ## Preferensi
 
@@ -28,7 +28,7 @@ Peregangan tubuh berpusat di 96,177. Bayangan digambar Cairo. Implementasi baru 
 
 1. Klik memulai ulang lompatan 580 ms.
 2. Hover membuka telinga dan posisi horizontal kursor memiringkan badan.
-3. Saat pertama dibuka, Mimi melambai selama 1,45 detik.
+3. Saat pertama terlihat, Mimi melambai selama 1,45 detik.
 4. Setelah 120 detik tanpa interaksi dengan Mimi atau bilah atas, Mimi tidur jika musik berhenti. Lunette tidak melacak input desktop.
 5. Pengisian daya memberi senyum. Baterai ≤20% tanpa pengisian membuat mata mengantuk. Status diperiksa setiap 30 detik saat terlihat.
 6. Status Playing dari pemutar memicu gerak berirama termasuk saat mengisi daya. Ritme tetap, sedangkan spektrum musik memakai data audio. Pause menghentikan gerak musik.

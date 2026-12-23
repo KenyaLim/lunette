@@ -42,6 +42,8 @@ pub fn css(c: &Config) -> String {
  border-radius: 12px;
 }}
 #lunette button:hover {{ background: alpha({blue}, 0.16); }}
+#lunette #drag-dots {{color:{blue};}}
+#lunette #drag-handle:hover #drag-dots {{color:{pink};background-color:alpha({pink},0.13);border-radius:12px;}}
 #lunette #toggle label {{ color: {pink}; font-weight: {heading}; }}
 #lunette #system, #lunette #clock {{ color: {blue}; }}
 #lunette #media, #lunette #calendar {{
@@ -61,7 +63,7 @@ pub fn css(c: &Config) -> String {
 #lunette #album-art {{color:{pink};}}
 #lunette #media #play-pause {{background:alpha({pink},0.23);}}
 #lunette #tool {{background-color:alpha({fg},0.06);border-radius:13px;padding:10px;}}
-#lunette #tabs button {{padding:5px 8px;transition:background-color {ms}ms ease-out;}}
+#lunette #tabs button {{min-width:54px;padding:5px 6px;transition:background-color {ms}ms ease-out;}}
 #lunette #tabs label {{font-size:{small}px;}}
 #lunette #tabs button:checked,#lunette #focus-start,#lunette #primary {{background-color:{pink};}}
 #lunette #tabs button:checked label,#lunette #focus-start label,#lunette #primary label {{color:{bg};font-weight:{heading};}}

@@ -62,24 +62,68 @@ fn desktop_smoke() {
     app.window.window().unwrap().set_pass_through(true);
     wait(1500);
     let initial = (app.window.size(), app.window.position());
+    let (x, y) = initial.1;
+    app.drop_at(x, y, x - 50, y + 32);
+    wait(400);
+    assert_eq!(app.window.position(), (x - 50, y + 32));
+    let pos = app.dir.join("config.json");
+    let saved = Config::load(&fs::read_to_string(&pos).unwrap());
+    assert_eq!(saved.n("offset_x"), -50);
+    find(app.window.upcast_ref(), "reset-position")
+        .unwrap()
+        .downcast::<gtk::Button>()
+        .unwrap()
+        .emit_clicked();
+    wait(400);
+    assert_eq!(app.window.position(), initial.1);
+    assert_eq!(
+        Config::load(&fs::read_to_string(&pos).unwrap()).n("monitor"),
+        -1
+    );
+    if std::env::var_os("LUNETTE_ISOLATED_BUS").is_some() {
+        panel_bridge(&app);
+    }
+    fs::remove_file(pos).unwrap();
     measure(&app, "compact");
     let header_time = find(app.window.upcast_ref(), "header-time").unwrap();
-    assert!(!header_time.is_visible());
+    assert!(!header_time.is_mapped());
     let bunny = find(app.window.upcast_ref(), "mascot").unwrap();
     let panel = find(app.window.upcast_ref(), "lunette").unwrap();
-    assert!(bunny.allocation().y() >= panel.allocated_height());
+    assert!(!bunny.is_mapped());
+    assert!(find(app.window.upcast_ref(), "drag-handle")
+        .unwrap()
+        .is_mapped());
     snapshot(&app, "compact");
+    app.hover.cross(true);
+    app.hover.cross(false);
+    wait(300);
+    assert!(!app.expanded.get());
+    app.hover.cross(true);
+    wait(700);
+    assert!(app.expanded.get() && bunny.is_mapped());
+    for _ in 0..25 {
+        if bunny.translate_coordinates(&panel, 0, 0).unwrap().1 >= panel.allocated_height() {
+            break;
+        }
+        wait(60);
+    }
+    snapshot(&app, "hover");
+    assert!(bunny.translate_coordinates(&panel, 0, 0).unwrap().1 >= panel.allocated_height());
+    app.hover.cross(false);
+    wait(100);
+    app.hover.cross(true);
+    wait(300);
+    assert!(app.expanded.get());
     find(app.window.upcast_ref(), "mascot")
         .unwrap()
         .downcast::<gtk::Button>()
         .unwrap()
         .emit_clicked();
     wait(230);
-    assert!(!app.expanded.get());
+    assert!(app.expanded.get());
     snapshot(&app, "jump");
-    click(&app);
     assert!(app.window.size().1 > (initial.0).1);
-    assert!(header_time.is_visible());
+    assert!(header_time.is_mapped());
     measure(&app, "expanded");
     if std::env::var_os("LUNETTE_TEST_IMAGES").is_some() {
         wait(1450);
@@ -90,6 +134,18 @@ fn desktop_smoke() {
     }
     snapshot(&app, "expanded");
     assert!(app.expanded.get());
+    // Reverse both transitions before they settle.
+    app.hover.cross(false);
+    wait(310);
+    app.hover.cross(true);
+    wait(650);
+    assert!(app.expanded.get() && bunny.is_mapped());
+    app.hover.cross(false);
+    wait(900);
+    assert!(!app.expanded.get() && !bunny.is_mapped());
+    assert_eq!(app.window.size(), initial.0);
+    click(&app);
+    assert!(!bunny.is_mapped());
     tabs(&app);
     click(&app);
     assert_eq!((app.window.size(), app.window.position()), initial);
@@ -139,7 +195,8 @@ fn desktop_smoke() {
     app.settings.replace(light.clone());
     app.build();
     wait(550);
-    click(&app);
+    app.hover.cross(true);
+    wait(900);
     snapshot(&app, "light");
     let picture = dir.join("custom.png");
     let pix =
@@ -183,14 +240,14 @@ fn find(widget: &gtk::Widget, name: &str) -> Option<gtk::Widget> {
 fn tabs(app: &Rc<App>) {
     let window = app.window.upcast_ref::<gtk::Widget>();
     let control = |id: &str| find(window, id).unwrap();
-    let stack = control("tabs")
-        .downcast::<gtk::StackSwitcher>()
-        .unwrap()
-        .stack()
-        .unwrap();
+    let stack = control("pages").downcast::<gtk::Stack>().unwrap();
     for page in ["tasks", "focus", "notes", "world"] {
-        stack.set_visible_child_name(page);
+        let tab = control(&format!("nav-{page}"))
+            .downcast::<gtk::RadioButton>()
+            .unwrap();
+        tab.emit_clicked();
         wait(650);
+        assert_eq!(stack.visible_child_name().as_deref(), Some(page));
         match page {
             "tasks" => {
                 control("task-title")
@@ -247,4 +304,65 @@ fn snapshot(app: &App, page: &str) {
         )
         .unwrap();
     }
+}
+
+// Only opt in under dbus-run-session, never claim the desktop's real names.
+fn panel_bridge(app: &Rc<App>) {
+    use gtk::gio;
+    app.connect_panel();
+    let bus = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE).unwrap();
+    let id = gio::bus_own_name_on_connection(
+        &bus,
+        "io.github.lunette.Cinnamon",
+        gio::BusNameOwnerFlags::NONE,
+        |_, _| {},
+        |_, _| {},
+    );
+    wait(500);
+    assert!(app.docked.get() && !app.window.is_visible());
+    let actions = gio::DBusActionGroup::get(
+        &bus,
+        Some("io.github.lunette.Desktop"),
+        "/io/github/lunette/Panel",
+    );
+    actions.list_actions();
+    wait(450);
+    assert!(actions.has_action("center"));
+    assert_eq!(
+        actions.action_state("track").unwrap(),
+        app.track.state().unwrap()
+    );
+    assert!(!find(app.window.upcast_ref(), "drag-handle")
+        .unwrap()
+        .is_visible());
+    assert!(actions.has_action("meter-visible"));
+    actions.activate_action("meter-visible", Some(&true.to_variant()));
+    wait(600);
+    let levels = || {
+        actions
+            .action_state("bands")
+            .unwrap()
+            .get::<Vec<u8>>()
+            .unwrap()
+    };
+    assert_eq!(levels().len(), 7);
+    if std::env::var_os("LUNETTE_TEST_PCM").is_some() {
+        assert!(levels().iter().any(|n| *n > 0));
+        let first = levels();
+        wait(320);
+        assert_ne!(first, levels());
+    }
+    actions.activate_action("meter-visible", Some(&false.to_variant()));
+    wait(300);
+    assert!(levels().is_empty());
+    let point = (400i32, 8i32).to_variant();
+    actions.activate_action("toggle", Some(&point));
+    wait(800);
+    assert!(app.expanded.get() && app.window.is_visible());
+    actions.activate_action("toggle", Some(&point));
+    wait(600);
+    assert!(!app.window.is_visible());
+    gio::bus_unown_name(id);
+    wait(600);
+    assert!(!app.docked.get() && app.window.is_visible());
 }

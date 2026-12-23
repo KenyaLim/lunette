@@ -2,9 +2,13 @@ mod art;
 mod calendar;
 mod config;
 mod focus;
+mod hover;
+mod icons;
 mod mascot;
 mod media;
 mod metrics;
+mod panel;
+mod placement;
 mod planner;
 mod preferences;
 mod reminders;
@@ -23,6 +27,17 @@ use std::{
 use widgets::{button, Tiles};
 
 struct App {
+    drag: placement::Drag,
+    dir: std::path::PathBuf,
+    docked: Cell<bool>,
+    grip: RefCell<Option<gtk::EventBox>>,
+    bands: gtk::gio::SimpleAction,
+    panel_visible: Cell<bool>,
+    meter: RefCell<Option<std::rc::Weak<spectrum::Meter>>>,
+    anchor: Cell<Option<(i32, i32)>>,
+    track: gtk::gio::SimpleAction,
+    lease: RefCell<Option<gtk::gio::SimpleAction>>,
+    hover: Rc<hover::Hover>,
     planner: Rc<planner::Planner>,
     window: gtk::Window,
     settings: RefCell<Config>,
@@ -36,6 +51,24 @@ impl App {
     fn place(&self, width: i32, height: i32) {
         let c = self.settings.borrow();
         let display = self.window.display();
+        if self.drag.active() {
+            return;
+        }
+        if let Some((px, py)) = self.anchor.get() {
+            if let Some(m) = display.monitor_at_point(px, py) {
+                let r = m.workarea();
+                let x = px
+                    .saturating_sub(width / 2)
+                    .clamp(r.x(), r.x() + (r.width() - width).max(0));
+                let y = if py < r.y() + r.height() / 2 {
+                    r.y()
+                } else {
+                    r.y() + (r.height() - height).max(0)
+                };
+                self.window.move_(x, y);
+                return;
+            }
+        }
         let index = c.n("monitor");
         let monitor = if (0..display.n_monitors()).contains(&index) {
             display.monitor(index)
@@ -138,6 +171,9 @@ impl App {
         let weak_window = window.downgrade();
         root.connect_size_allocate(move |root, _| {
             if let Some(window) = weak_window.upgrade() {
+                if window.window().is_some_and(|win| win.is_pass_through()) {
+                    return;
+                }
                 let rects: Vec<_> = root
                     .children()
                     .iter()
@@ -160,9 +196,12 @@ impl App {
         let time = gtk::Label::new(Some("Lunette"));
         time.set_no_show_all(true);
         time.set_widget_name("header-time");
-        header.add(&time);
+
         let bar = gtk::Box::new(gtk::Orientation::Horizontal, 2);
         bar.set_halign(gtk::Align::Center);
+        let grip = self.drag_handle();
+        bar.add(&grip);
+        self.grip.replace(Some(grip));
         bar.add(&toggle);
         panel.add(&bar);
         let width = gtk::Revealer::new();
@@ -186,54 +225,80 @@ impl App {
         let keys = c.keys();
         let mut tiles = Tiles::default();
         tiles.mascot = mascot::Mascot::new(c, startup);
+        let buddy = gtk::Revealer::new();
+        buddy.set_transition_duration(c.duration(225));
         if let Some(m) = &tiles.mascot {
-            if c.s("mascot_side") == "Bawah" {
-                m.button.set_halign(gtk::Align::Center);
-                root.add(&m.button);
+            buddy.add(&m.button);
+            buddy.set_transition_type(if c.s("mascot_side") == "Bawah" {
+                gtk::RevealerTransitionType::SlideDown
             } else {
-                bar.add(&m.button);
+                gtk::RevealerTransitionType::SlideRight
+            });
+            if c.s("mascot_side") == "Bawah" {
+                buddy.set_halign(gtk::Align::Center);
+                root.add(&buddy);
+            } else {
+                bar.add(&buddy);
             }
             if c.s("mascot_side") == "Kiri" {
-                bar.reorder_child(&m.button, 0);
+                bar.reorder_child(&buddy, 0);
             }
         }
         for key in &keys {
             tiles.add(key, &home, &c);
         }
-        let compact = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-        compact.set_no_show_all(true);
+        let pages = gtk::Stack::new();
+        pages.set_homogeneous(false);
+        pages.set_interpolate_size(true);
+        pages.set_transition_type(gtk::StackTransitionType::Crossfade);
+        pages.set_transition_duration(c.duration(225));
+        self.meter.replace(
+            tiles
+                .music
+                .as_ref()
+                .and_then(|m| m.meter.as_ref())
+                .filter(|_| c.0["compact_visualizer"] == true)
+                .map(Rc::downgrade),
+        );
+        self.sync_panel_meter();
+        self.track.set_state(&"".to_variant());
         if let Some(m) = &tiles.music {
-            if c.0["compact_music"] == true {
-                compact.add(&m.summary);
-                header.add(&compact);
-            }
+            m.panel.replace(Some(self.track.clone()));
         }
-        self.planner.mount(&header, &body, &home, &c);
-        let arrow = gtk::Image::new();
-        arrow.set_no_show_all(true);
-        header.add(&arrow);
-        let summary = tiles
+        let compact = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        let details = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+        details.add(&time);
+        time.set_visible(keys.contains(&"clock"));
+        let up = gtk::Image::from_icon_name(Some("pan-up-symbolic"), gtk::IconSize::Menu);
+        details.add(&up);
+        let down = gtk::Image::from_icon_name(Some("pan-down-symbolic"), gtk::IconSize::Menu);
+        down.set_no_show_all(true);
+        down.show();
+        if let Some(m) = tiles
             .music
             .as_ref()
             .filter(|_| c.0["compact_music"] == true)
-            .map(|m| m.summary.clone());
-        if let Some(summary) = &summary {
-            let icon = arrow.clone();
-            let weak = Rc::downgrade(self);
-            summary.connect_reveal_child_notify(move |s| {
-                if let Some(app) = weak.upgrade() {
-                    icon.set_visible(app.expanded.get() || !s.reveals_child());
-                }
-            });
+        {
+            compact.add(&m.summary);
+            down.set_visible(!m.summary.reveals_child());
+            let icon = down.clone();
+            m.summary
+                .connect_reveal_child_notify(move |s| icon.set_visible(!s.reveals_child()));
         }
-        let header_time = time.clone();
-        let clock_enabled = keys.contains(&"clock");
+        compact.add(&down);
+        pages.add_named(&compact, "compact");
+        pages.add_named(&details, "details");
+        pages.show_all();
+        header.add(&pages);
+        self.planner.mount(&header, &body, &home, &c);
         let duration = c.duration(350) as u64;
         let weak = Rc::downgrade(self);
+        let closing = Rc::new(Cell::new(None::<glib::SourceId>));
         let reveal = move |open: bool| {
-            header_time.set_visible(open && clock_enabled);
-            arrow.set_visible(open || !summary.as_ref().is_some_and(|s| s.reveals_child()));
-            compact.set_visible(!open);
+            if let Some(id) = closing.take() {
+                id.remove();
+            }
+            pages.set_visible_child_name(if open { "details" } else { "compact" });
             width.set_no_show_all(!open);
             if open {
                 width.show_all();
@@ -241,25 +306,22 @@ impl App {
                 // Complete the shrink even when X11 throttles GTK frame callbacks.
                 let weak = weak.clone();
                 let outer = width.downgrade();
-                glib::timeout_add_local_once(Duration::from_millis(duration + 20), move || {
-                    if let (Some(app), Some(outer)) = (weak.upgrade(), outer.upgrade()) {
-                        if !app.expanded.get() {
-                            outer.hide();
-                            app.window.resize(1, 1);
+                let timer = closing.clone();
+                closing.set(Some(glib::timeout_add_local_once(
+                    Duration::from_millis(duration + 20),
+                    move || {
+                        timer.take();
+                        if let (Some(app), Some(outer)) = (weak.upgrade(), outer.upgrade()) {
+                            if !app.expanded.get() {
+                                outer.hide();
+                                app.window.resize(1, 1);
+                            }
                         }
-                    }
-                });
+                    },
+                )));
             }
             width.set_reveal_child(open);
             height.set_reveal_child(open);
-            arrow.set_from_icon_name(
-                Some(if open {
-                    "pan-up-symbolic"
-                } else {
-                    "pan-down-symbolic"
-                }),
-                gtk::IconSize::Menu,
-            );
         };
         reveal(expanded);
         let footer = gtk::Box::new(gtk::Orientation::Horizontal, 14);
@@ -281,6 +343,18 @@ impl App {
                 }
             },
         ));
+        let weak = Rc::downgrade(self);
+        let reset = button(
+            "go-home-symbolic",
+            "Kembalikan posisi mengambang ke tengah atas",
+            move || {
+                if let Some(a) = weak.upgrade() {
+                    a.update_position(-1, 0, 8);
+                }
+            },
+        );
+        reset.set_widget_name("reset-position");
+        footer.add(&reset);
         footer.add(&button(
             "application-exit-symbolic",
             "Keluar",
@@ -293,20 +367,30 @@ impl App {
         }
         self.set_live(&tiles, expanded);
         let weak = Rc::downgrade(self);
-        toggle.set_tooltip_text(Some("Buka / tutup Lunette"));
-        toggle.connect_clicked(move |_| {
+        self.hover.bind(expanded, move |open, inside| {
             if let Some(app) = weak.upgrade() {
-                let open = !app.expanded.get();
-                app.expanded.set(open);
-                if let Some(m) = &tiles.mascot {
-                    m.activity();
+                if app.docked.get() && !open {
+                    app.window.hide();
                 }
-                reveal(open);
-                app.set_live(&tiles, open);
+                buddy.set_reveal_child(inside && tiles.mascot.is_some());
+                if app.expanded.replace(open) != open {
+                    reveal(open);
+                    app.set_live(&tiles, open);
+                }
+            }
+        });
+        self.bind_drag(&toggle);
+        let weak = Rc::downgrade(self);
+        toggle.connect_clicked(move |_| {
+            if let Some(a) = weak.upgrade() {
+                a.toggle_click();
             }
         });
         window.resize(1, 1);
-        window.show_all();
+        root.show_all();
+        if !self.docked.get() || expanded {
+            window.show();
+        }
         let (_, size) = root.preferred_size();
         self.place(size.width, size.height);
     }
@@ -317,6 +401,7 @@ fn main() {
     let settings = Config::load(&fs::read_to_string(dir.join("config.json")).unwrap_or_default());
     let custom = fs::read(dir.join("custom.css")).ok();
     let app = start(settings, custom);
+    app.connect_panel();
     gtk::main();
     app.planner.flush();
 }
@@ -354,6 +439,17 @@ fn start(settings: Config, custom: Option<Vec<u8>>) -> Rc<App> {
     #[cfg(test)]
     let dir = std::env::temp_dir().join(format!("lunette-smoke-{}", std::process::id()));
     let app = Rc::new(App {
+        dir: dir.clone(),
+        drag: Default::default(),
+        docked: Cell::default(),
+        grip: RefCell::default(),
+        meter: RefCell::default(),
+        panel_visible: Cell::default(),
+        bands: gtk::gio::SimpleAction::new_stateful("bands", None, &Vec::<u8>::new().to_variant()),
+        anchor: Cell::default(),
+        track: gtk::gio::SimpleAction::new_stateful("track", None, &"".to_variant()),
+        lease: RefCell::default(),
+        hover: Rc::default(),
         planner: planner::Planner::new(dir),
         window,
         settings: RefCell::new(settings),
@@ -362,6 +458,7 @@ fn start(settings: Config, custom: Option<Vec<u8>>) -> Rc<App> {
         clock: RefCell::default(),
         timers: RefCell::default(),
     });
+    app.hover.watch(&app.window);
     app.window.connect_destroy(|_| gtk::main_quit());
     let weak = Rc::downgrade(&app);
     app.window.connect_size_allocate(move |_, r| {

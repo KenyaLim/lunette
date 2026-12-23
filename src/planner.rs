@@ -191,6 +191,7 @@ impl Planner {
         stack.set_vhomogeneous(false);
         stack.set_interpolate_size(true);
         stack.add_titled(home, "home", "Utama");
+        let mut tabs = vec![("home", "Utama")];
         let world = world();
         for (key, name, page) in [
             ("tasks", "Tugas", &self.tasks),
@@ -205,12 +206,42 @@ impl Planner {
             page.set_margin_start(10);
             page.set_margin_end(10);
             stack.add_titled(page, key, name);
+            tabs.push((key, name));
         }
-        if stack.children().len() > 1 {
-            let switch = gtk::StackSwitcher::new();
-            switch.set_stack(Some(&stack));
-            switch.set_halign(gtk::Align::Center);
+        stack.set_widget_name("pages");
+        if tabs.len() > 1 {
+            let switch = gtk::Box::new(gtk::Orientation::Horizontal, 4);
             switch.set_widget_name("tabs");
+            switch.set_halign(gtk::Align::Center);
+            switch.set_homogeneous(true);
+            let mut first = None;
+            for (key, name) in tabs {
+                let b = if let Some(group) = &first {
+                    gtk::RadioButton::from_widget(group)
+                } else {
+                    let b = gtk::RadioButton::new();
+                    first = Some(b.clone());
+                    b
+                };
+                b.set_mode(false);
+                b.set_widget_name(&format!("nav-{key}"));
+                let content = gtk::Box::new(gtk::Orientation::Vertical, 2);
+                content.add(&crate::icons::illustration(key, 28));
+                content.add(&gtk::Label::new(Some(name)));
+                b.add(&content);
+                if let Some(a) = b.accessible() {
+                    a.set_name(name);
+                }
+                let weak = stack.downgrade();
+                b.connect_toggled(move |b| {
+                    if b.is_active() {
+                        if let Some(stack) = weak.upgrade() {
+                            stack.set_visible_child_name(key);
+                        }
+                    }
+                });
+                switch.add(&b);
+            }
             body.add(&switch);
         }
         body.add(&stack);

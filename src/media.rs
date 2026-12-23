@@ -99,10 +99,11 @@ async fn current(bus: &gio::DBusConnection) -> Option<Track> {
     paused
 }
 pub struct Music {
+    pub panel: RefCell<Option<gio::SimpleAction>>,
     mascot: Option<std::rc::Weak<crate::mascot::Mascot>>,
     pub summary: gtk::Revealer,
     cover: Option<Rc<crate::art::Cover>>,
-    meter: Option<Rc<crate::spectrum::Meter>>,
+    pub meter: Option<Rc<crate::spectrum::Meter>>,
     tracks: gtk::Stack,
     lines: [gtk::Label; 2],
     current_line: Cell<usize>,
@@ -183,6 +184,7 @@ impl Music {
         top.pack_start(&text, true, true, 3);
         let play = gtk::Button::new();
         let music = Rc::new(Self {
+            panel: RefCell::default(),
             mascot,
             summary,
             cover,
@@ -327,6 +329,17 @@ impl Music {
         } else {
             format!(" · {}", t.artist)
         };
+        if let Some(action) = self.panel.borrow().as_ref() {
+            let title = if t.playing {
+                format!("{}{}", t.title, artist)
+                    .chars()
+                    .take(120)
+                    .collect::<String>()
+            } else {
+                String::new()
+            };
+            action.set_state(&title.to_variant());
+        }
         if t.playing {
             let text = format!(
                 "{}{}{}",
