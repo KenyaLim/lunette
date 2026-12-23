@@ -12,34 +12,48 @@ fn page(tabs: &gtk::Notebook, name: &str) -> gtk::Grid {
         .build();
     let scroll = gtk::ScrolledWindow::new(gtk::Adjustment::NONE, gtk::Adjustment::NONE);
     scroll.add(&grid);
-    tabs.append_page(&scroll, Some(&gtk::Label::new(Some(name))));
+    tabs.append_page(&scroll, Some(&gtk::Label::new(Some(crate::i18n::tr(name)))));
     grid
 }
 fn field(grid: &gtk::Grid, label: &str, item: &impl IsA<gtk::Widget>) {
     let row = grid.children().len() as i32 / 2;
-    let title = gtk::Label::new(Some(label));
+    let title = gtk::Label::new(Some(crate::i18n::tr(label)));
     title.set_xalign(0.);
     title.set_hexpand(true);
     grid.attach(&title, 0, row, 1, 1);
     grid.attach(item, 1, row, 1, 1);
 }
-pub fn open(parent: &gtk::Window, c: Config, apply: impl Fn(Config) + 'static) {
-    open_in(parent, c, directory(), apply);
-}
-
+#[cfg(test)]
 pub fn open_in(
     parent: &gtk::Window,
     c: Config,
     dir: std::path::PathBuf,
     apply: impl Fn(Config) + 'static,
 ) {
+    open(parent, c.clone(), std::rc::Rc::new(writer(dir, c)), apply);
+}
+pub fn open(
+    parent: &gtk::Window,
+    c: Config,
+    queue: std::rc::Rc<Writer>,
+    apply: impl Fn(Config) + 'static,
+) {
+    if let Some(d) = gtk::Window::list_toplevels()
+        .into_iter()
+        .find(|w| w.widget_name() == "preferences" && w.is_visible())
+    {
+        if let Ok(d) = d.downcast::<gtk::Window>() {
+            d.present();
+            return;
+        }
+    }
     let dialog = gtk::Dialog::with_buttons(
-        Some("Preferensi Lunette"),
+        Some(crate::i18n::tr("Preferensi Lunette")),
         Some(parent),
         gtk::DialogFlags::MODAL | gtk::DialogFlags::DESTROY_WITH_PARENT,
         &[
-            ("Batal", ResponseType::Cancel),
-            ("Simpan", ResponseType::Ok),
+            (crate::i18n::tr("Batal"), ResponseType::Cancel),
+            (crate::i18n::tr("Simpan"), ResponseType::Ok),
         ],
     );
     dialog.set_default_size(510, 540);
@@ -96,12 +110,18 @@ pub fn open_in(
     field(&grid, "Selalu di atas", &top);
     fields.push(("always_on_top", Box::new(move || json!(top.is_active()))));
     for (key, label, list) in [
+        (
+            "language",
+            "Bahasa / Language ↻",
+            &["Indonesia", "English"][..],
+        ),
+        ("profile", "Kinerja", &crate::theme::PROFILES[..]),
         ("clock_format", "Jam", &CLOCK[..]),
         ("position", "Posisi", &POS[..]),
     ] {
         let combo = gtk::ComboBoxText::new();
         for choice in list {
-            combo.append(Some(choice), choice);
+            combo.append(Some(choice), crate::i18n::tr(choice));
         }
         combo.set_active_id(Some(c.s(key)));
         field(&grid, label, &combo);
@@ -112,14 +132,25 @@ pub fn open_in(
     }
     transparency(&tabs, &c, &mut fields);
     let grid = page(&tabs, "Alat");
-    for (key, label) in OPTIONS {
+    for (key, label) in OPTIONS.into_iter().chain([
+        ("auto_focus", "Lanjut fokus dan jeda otomatis"),
+        ("resume_focus", "Pulihkan sesi saat dibuka"),
+        ("art_accent", "Aksen dari sampul"),
+    ]) {
         let check = gtk::Switch::new();
         check.set_active(c.0[key] == true);
         field(&grid, label, &check);
         fields.push((key, Box::new(move || json!(check.is_active()))));
     }
+    let events = page(&tabs, "Peristiwa");
+    for (key, label, _) in crate::events::OPTIONS {
+        let check = gtk::Switch::new();
+        check.set_active(c.0[key] == true);
+        field(&events, label, &check);
+        fields.push((key, Box::new(move || json!(check.is_active()))));
+    }
     let mascot = page(&tabs, "Maskot");
-    for (key, label) in REACTIONS {
+    for (key, label) in REACTIONS.into_iter().chain([("bow", "Pita Mimi")]) {
         let check = gtk::Switch::new();
         check.set_active(c.0[key] == true);
         field(&mascot, label, &check);
@@ -137,7 +168,7 @@ pub fn open_in(
             gtk::ComboBoxText::new()
         };
         for value in choices {
-            selector.append(Some(value), value);
+            selector.append(Some(value), crate::i18n::tr(value));
         }
         selector.set_active_id(Some(c.s(key)));
         field(&mascot, label, &selector);
@@ -192,6 +223,12 @@ pub fn open_in(
         "Ukuran (px)",
         "Kecepatan (%)",
         "Tidur setelah (detik)",
+        "Durasi pesan (detik)",
+        "Intensitas (%)",
+        "Interval kedip (detik)",
+        "Pomodoro (menit)",
+        "Jeda pendek (menit)",
+        "Jeda panjang (menit)",
     ];
     for ((key, _, min, max), label) in NUM.into_iter().zip(labels) {
         if matches!(key, "opacity" | "background_opacity") {
@@ -200,7 +237,9 @@ pub fn open_in(
         let spin = gtk::SpinButton::with_range(min as f64, max as f64, 1.);
         spin.set_value(c.n(key) as f64);
         field(
-            if key.starts_with("mascot_") || key == "sleep_seconds" {
+            if key == "event_seconds" {
+                &events
+            } else if key.starts_with("mascot_") || key == "sleep_seconds" {
                 &mascot
             } else {
                 &grid
@@ -211,7 +250,25 @@ pub fn open_in(
         fields.push((key, Box::new(move || json!(spin.value_as_int()))));
     }
     let grid = page(&tabs, "Tema");
-    let presets = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    let mode = gtk::ComboBoxText::new();
+    for name in crate::theme::MODES {
+        mode.append(Some(name), crate::i18n::tr(name));
+    }
+    mode.set_active_id(Some(c.s("theme_mode")));
+    field(&grid, "Mode", &mode);
+    let choice = mode.clone();
+    fields.push((
+        "theme_mode",
+        Box::new(move || json!(choice.active_id().unwrap_or_default().as_str())),
+    ));
+    for (key, label) in [("light_at", "Terang (HH:MM)"), ("dark_at", "Gelap (HH:MM)")] {
+        let entry = gtk::Entry::new();
+        entry.set_text(c.s(key));
+        entry.set_max_length(5);
+        field(&grid, label, &entry);
+        fields.push((key, Box::new(move || json!(entry.text().as_str()))));
+    }
+    let presets = gtk::ComboBoxText::new();
     field(&grid, "Palet", &presets);
     let font = gtk::FontButton::new();
     font.set_font(&format!("{} 11", c.s("font_family")));
@@ -262,16 +319,42 @@ pub fn open_in(
             }),
         ));
     }
-    for (name, palette) in [("Gelap", COLORS.map(|(_, color)| color)), ("Terang", LIGHT)] {
-        let b = gtk::Button::with_label(name);
-        let colors = picks.clone();
-        b.connect_clicked(move |_| {
-            for (picker, hex) in colors.iter().zip(palette) {
+    let preview = gtk::Label::new(Some("Lunette    •    09:41"));
+    preview.set_widget_name("theme-sample");
+    preview.set_height_request(48);
+    field(&grid, "Pratinjau", &preview);
+    let css = gtk::CssProvider::new();
+    preview.style_context().add_provider(&css, 650);
+    let colors = picks.iter().map(|p| p.downgrade()).collect::<Vec<_>>();
+    let refresh = std::rc::Rc::new(move || {
+        let v = colors
+            .iter()
+            .filter_map(|p| p.upgrade().map(|b| b.rgba().to_string()))
+            .collect::<Vec<_>>();
+        if v.len() == 4 {
+            let _=css.load_from_data(format!("#theme-sample {{ background:{};color:{};border-radius:16px;border:2px solid {};font-weight:bold;}}",v[0],v[1],v[2]).as_bytes());
+        }
+    });
+    refresh();
+    for picker in &picks {
+        let refresh = refresh.clone();
+        let mode = mode.clone();
+        picker.connect_rgba_notify(move |_| {
+            mode.set_active(Some(0));
+            refresh();
+        });
+    }
+    for (name, _) in crate::theme::PRESETS {
+        presets.append_text(name);
+    }
+    presets.connect_changed(move |combo| {
+        if let Some(i) = combo.active() {
+            mode.set_active(Some(0));
+            for (picker, hex) in picks.iter().zip(crate::theme::PRESETS[i as usize].1) {
                 picker.set_rgba(&hex.parse().unwrap());
             }
-        });
-        presets.add(&b);
-    }
+        }
+    });
     let apply = std::rc::Rc::new(apply);
     dialog.connect_response(move |d, response| {
         if !d.is_sensitive() {
@@ -288,6 +371,14 @@ pub fn open_in(
         for (key, read) in &fields {
             data[*key] = read();
         }
+        if ["light_at", "dark_at"]
+            .iter()
+            .any(|k| data[*k].as_str().and_then(crate::theme::minute).is_none())
+            || data["light_at"] == data["dark_at"]
+        {
+            d.set_title("Pilih dua waktu berbeda (HH:MM)");
+            return;
+        }
         let mut ranked = positions.clone();
         ranked.sort_by_key(|(_, spin)| spin.value_as_int());
         let mut order: Vec<_> = ranked.into_iter().map(|(key, _)| key).collect();
@@ -298,13 +389,12 @@ pub fn open_in(
         });
         data["widgets"] = json!(order);
         let next = Config::parse(&data.to_string());
-        let save = next.clone();
-        let dir = dir.clone();
+        let receipt = queue.submit((c.clone(), next.clone()));
         let apply = apply.clone();
         let d = d.clone();
         d.set_sensitive(false);
         glib::MainContext::default().spawn_local(async move {
-            match gtk::gio::spawn_blocking(move || save.save(dir)).await {
+            match receipt.await {
                 Ok(Ok(())) => {
                     apply(next);
                     d.close();

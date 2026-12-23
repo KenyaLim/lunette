@@ -10,6 +10,8 @@ type Update = Rc<dyn Fn(bool, bool)>;
 
 #[derive(Default)]
 pub struct Hover {
+    pub fullscreen_guard: Cell<bool>,
+    generation: Cell<u64>,
     inside: Cell<bool>,
     pending: Cell<Option<glib::SourceId>>,
     update: RefCell<Option<Update>>,
@@ -44,7 +46,11 @@ impl Hover {
         update(open, self.inside.get());
         self.update.replace(Some(Rc::new(update)));
     }
+    pub fn clear(&self) {
+        self.update.take();
+    }
     pub fn cancel(&self) {
+        self.generation.set(self.generation.get() + 1);
         if let Some(timer) = self.pending.take() {
             timer.remove();
         }
@@ -71,6 +77,18 @@ impl Hover {
             move || {
                 if let Some(h) = weak.upgrade() {
                     h.pending.take();
+                    if enter && h.fullscreen_guard.get() {
+                        let gen = h.generation.get();
+                        glib::MainContext::default().spawn_local(async move {
+                            let blocked = gtk::gio::spawn_blocking(crate::platform::fullscreen)
+                                .await
+                                .unwrap_or(false);
+                            if !blocked && gen == h.generation.get() && h.inside.get() {
+                                h.click(true);
+                            }
+                        });
+                        return;
+                    }
                     if let Some(update) = h.update.borrow().clone() {
                         update(enter, enter);
                     }

@@ -26,7 +26,7 @@ def append_event(events, start, component, begin, finish):
         day = start + dt.timedelta(days=index)
         if at < day + dt.timedelta(days=1) and (until > day or at == day):
             label = "Seharian" if begin.is_date() else ("Berlanjut" if at < day else at.strftime("%H:%M"))
-            events.append([index, label, (component.get_summary() or "Acara")[:180]])
+            events.append([day.date().isoformat(), label, (component.get_summary() or "Acara")[:180]])
     return True
 
 
@@ -36,7 +36,7 @@ def read():
     start = dt.datetime.combine(today, dt.time())
     end = start + dt.timedelta(days=7)
     events = []
-    found = failed = False
+    found = failed = offline = False
 
     def collect(component, begin, finish, *_):
         return append_event(events, start, component, begin, finish)
@@ -48,10 +48,11 @@ def read():
         found = True
         try:
             client = ECal.Client.connect_sync(source, ECal.ClientSourceType.EVENTS, 2, None)
+            offline |= not client.get_online()
             client.generate_instances_sync(int(start.timestamp()), int(end.timestamp()), None, collect, None)
         except GLib.Error:
             failed = True
-    state = "error" if failed else ("ready" if found else "offline")
+    state = "error" if failed else ("offline" if offline else "ready" if found else "unlinked")
     return dict(state=state, events=sorted(events))
 
 

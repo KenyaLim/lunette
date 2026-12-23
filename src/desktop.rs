@@ -8,13 +8,13 @@ fn wait(ms: u64) {
     glib::timeout_add_local_once(Duration::from_millis(ms), move || done.quit());
     loop_.run();
 }
-fn cpu_ticks() -> u64 {
+fn cpu_ticks(children: bool) -> u64 {
     let raw = fs::read_to_string("/proc/self/stat").unwrap();
     raw.rsplit_once(')')
         .unwrap()
         .1
         .split_whitespace()
-        .skip(11)
+        .skip(if children { 13 } else { 11 })
         .take(2)
         .map(|n| n.parse::<u64>().unwrap())
         .sum()
@@ -30,18 +30,20 @@ fn measure(app: &App, mode: &str) {
         .parse::<f64>()
         .unwrap();
     let now = Instant::now();
-    let before = cpu_ticks();
+    let before = cpu_ticks(false);
+    let children = cpu_ticks(true);
     wait(if std::env::var_os("LUNETTE_QUICK_TEST").is_some() {
         1200
     } else {
         15000
     });
-    let cpu = (cpu_ticks() - before) as f64 / ticks;
+    let cpu = (cpu_ticks(false) - before) as f64 / ticks;
+    let child_cpu = (cpu_ticks(true) - children) as f64 / ticks;
     let elapsed = now.elapsed().as_secs_f64();
     let status = fs::read_to_string("/proc/self/status").unwrap();
     let peak = status.lines().find(|s| s.starts_with("VmHWM:")).unwrap();
     println!(
-        "{mode}: {:?} at {:?}, {elapsed:.3}s elapsed, {cpu:.3}s CPU, {peak}",
+        "{mode}: {:?} at {:?}, {elapsed:.3}s elapsed, {cpu:.3}s CPU, {child_cpu:.3}s reaped child CPU, {peak}",
         app.window.size(),
         app.window.position()
     );
@@ -225,6 +227,35 @@ fn desktop_smoke() {
     expected.0["background_opacity"] = 65.into();
     assert_eq!(saved.0, expected.0);
     assert_eq!(saved.opacities(), (1., 1.));
+    for _ in 0..2 {
+        let applied = Rc::new(Cell::new(false));
+        let flag = applied.clone();
+        preferences::open_in(&app.window, saved.clone(), dir.clone(), move |_| {
+            flag.set(true)
+        });
+        preferences::open_in(&app.window, saved.clone(), dir.clone(), move |_| {
+            panic!("duplicate dialog")
+        });
+        wait(150);
+        let dialogs: Vec<_> = gtk::Window::list_toplevels()
+            .into_iter()
+            .filter(|d| d.is_visible() && d.widget_name() == "preferences")
+            .collect();
+        assert_eq!(dialogs.len(), 1);
+        dialogs[0]
+            .downcast_ref::<gtk::Dialog>()
+            .unwrap()
+            .response(gtk::ResponseType::Ok);
+        for _ in 0..30 {
+            if applied.get() {
+                break;
+            }
+            wait(100);
+        }
+        assert!(applied.get());
+        app.build();
+        wait(250);
+    }
     let mut light = saved;
     light.0["transparency"] = true.into();
     light.0["background_opacity"] = 82.into();
@@ -287,6 +318,7 @@ fn desktop_smoke() {
     wait(400);
     assert!(find(app.window.upcast_ref(), "mascot").is_none());
     fs::remove_file(path).unwrap();
+    check_focus_recovery(&dir);
     fs::remove_dir(dir).unwrap();
     let temp = std::env::temp_dir().join(format!("lunette-smoke-{}", std::process::id()));
     let data = reminders::Data::load(&temp).unwrap();
@@ -294,6 +326,7 @@ fn desktop_smoke() {
     assert_eq!(data.tasks[0].title, "Demo");
     assert_eq!(data.tasks[1].due, None);
     fs::remove_file(temp.join("planner.json")).unwrap();
+    let _ = fs::remove_file(temp.join("planner.bak"));
     fs::remove_dir(temp).unwrap();
 }
 
@@ -338,6 +371,12 @@ fn tabs(app: &Rc<App>) {
                     .downcast::<gtk::Button>()
                     .unwrap()
                     .emit_clicked();
+                for key in ["delete-task", "undo-delete"] {
+                    control(key)
+                        .downcast::<gtk::Button>()
+                        .unwrap()
+                        .emit_clicked();
+                }
             }
             "focus" => {
                 let start = control("focus-start").downcast::<gtk::Button>().unwrap();
@@ -456,4 +495,45 @@ fn check_hints(window: &gtk::Widget, light: bool) {
         assert!((color.red() - color.blue()).abs() < 0.12, "{id}: {color:?}");
         assert_eq!(color.green() < 0.5, light);
     }
+}
+
+fn check_focus_recovery(dir: &std::path::Path) {
+    let config = Config::parse(r#"{"resume_focus":true}"#);
+    let mount = || {
+        let p = planner::Planner::new(dir.to_owned());
+        let row = || gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        let body = row();
+        p.mount(&row(), &body, &row(), &config);
+        (p, body)
+    };
+    let file = dir.join("planner.json");
+    let (p, body) = mount();
+    let start = find(body.upcast_ref(), "focus-start")
+        .unwrap()
+        .downcast::<gtk::Button>()
+        .unwrap();
+    start.emit_clicked();
+    wait(1100);
+    start.emit_clicked();
+    let paused = p.session().unwrap();
+    assert!(paused.2 >= 1_000_000);
+    assert!(p.flush());
+    drop(p);
+    let (p, body) = mount();
+    assert_eq!(p.session(), Some(paused));
+    let start = find(body.upcast_ref(), "focus-start")
+        .unwrap()
+        .downcast::<gtk::Button>()
+        .unwrap();
+    assert_eq!(start.label().as_deref(), Some("Lanjut"));
+    fs::write(&file, "{").unwrap();
+    start.emit_clicked();
+    wait(100);
+    assert!(!p.flush());
+    assert_eq!(fs::read_to_string(&file).unwrap(), "{");
+    fs::remove_file(&file).unwrap();
+    assert!(p.retry_failed());
+    assert!(reminders::Data::load(dir).unwrap().session.unwrap().2 > paused.2);
+    fs::remove_file(file).unwrap();
+    fs::remove_file(dir.join("planner.bak")).unwrap();
 }

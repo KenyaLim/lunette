@@ -2,6 +2,9 @@
 
 ```sh
 cargo fmt --check
+cargo check --locked
+cargo clippy --all-targets --locked
+cargo build --release --locked
 cargo test --release --locked
 /usr/bin/python3 -I tests/test_agenda.py
 sh tests/test_install.sh
@@ -10,7 +13,62 @@ cargo test --release --locked -- --ignored --nocapture
 
 The last command opens a test window on a graphical desktop and measures
 the process for 15 seconds per mode. It uses built-in defaults.
-CPU time excludes child processes. Peak RSS is cumulative within the run.
+Process CPU and reaped child CPU are separate. Peak RSS is cumulative within the run.
+
+## Development build after 0.5.0
+
+Rust 1.100.1 and GTK 3 were used for local verification. Directory locking uses stable Rust 1.89 or later. The two new direct dependencies already came through gtk-rs. `futures-channel` supplies write receipts and a bounded desktop event channel. `futures-util` supplies stream consumption and parallel player discovery. No additional packages were resolved in Cargo.lock.
+
+- `storage.rs` replaces private files with unique exclusive temporary files, syncs file and directory and runs a FIFO worker for each store. Config requests carry both the base and the edited snapshot. The worker merges changes onto its last successful state. The app waits for queued saves after GTK quits. If a final write failed, a modal dialog offers Retry or an explicit exit with failure status. Retry resubmits only the last outstanding failed snapshot for each affected file.
+- `reminders.rs` reads the original planner format and schema 2. Later unknown schema versions disable editing. Every changed save keeps the previous valid bytes as `planner.bak`. Restoration checks the backup before replacing the primary. The new fields hold task importance, extra notes, completed Pomodoros and an optional paused session. Do not open the same live profile with an older build.
+- `focus.rs` uses GLib monotonic microseconds. Linux CLOCK_MONOTONIC excludes suspend time. Optional recovery uses the running timer callback to checkpoint once per elapsed minute, with immediate saves for start, pause, reset and graceful shutdown. The last successful snapshot opens paused. Scheduled reminders, session history dates and calendar labels use local wall time. `agenda.py` outputs ISO local dates. The visible calendar checks date, offset and cache age every 30 seconds. A changed date or offset invalidates a pending response. Relaunch the application if the desktop session bus itself is restarted.
+- `media.rs` requests properties concurrently with a 900 ms request timeout. `media/transport.rs` advances a visible playing timeline locally at 500 ms intervals. The selected player's property updates and Seeked signals trigger resynchronization. SetPosition carries a typed track object path and signed microseconds. Optional player properties can still be read-only. Failed requests trigger a refresh. Background audio capture remains tied to visible meters, with a 10 s retry on backend failure.
+- `events.rs` owns notice expiry and optional subscriptions. Output monitoring via pactl for system change notices reads sink metadata only. `platform.rs` owns manual CLI operations. `theme.rs` resolves palettes independently of the saved configuration and `i18n.rs` handles static UI strings.
+- See the separate [GTK 4 migration plan](gtk4.md). GTK 3 is still the build target.
+
+### Reproducing integration checks
+
+Use the release build. The additional Python tests use the desktop's Python GI and dbus bindings, start private D-Bus sessions and set temporary configuration directories. They exercise the real GTK process. The media fixture supplies a silent replacement for parec in a temporary PATH and tracks its process IDs across pause, resume and player disappearance. It never reads desktop audio.
+
+```sh
+/usr/bin/python3 -I tests/test_media.py
+/usr/bin/python3 -I tests/test_bus_loss.py
+XDG_CONFIG_HOME="$(mktemp -d)" dbus-run-session -- env LUNETTE_ISOLATED_BUS=1 cargo test --release --locked -- --ignored --nocapture
+```
+
+A short X11 smoke run passed under Xephyr at 1366×768 and 1920×1080 (scale 1), and 2560×1440 (GDK_SCALE=2). These were separate virtual screens before the final D-Bus callback adjustment. Placement tests also exercise negative monitor coordinates. Physical multiple monitors and Wayland remain unverified.
+
+### Measurement protocol
+
+Isolated desktop smoke processes, no player. A second development run followed the D-Bus initialization adjustment and added repeated preference checks. Each mode uses 15 seconds. CPU percentage is seconds divided by elapsed time, relative to one core. VmHWM includes the process high-water mark up to each sample. Child CPU only counts processes reaped within the interval. A zero reading does not rule out live child activity.
+
+| Build | Mode | CPU seconds | Approx. CPU | VmHWM KiB | Reaped child CPU seconds |
+| --- | --- | ---: | ---: | ---: | ---: |
+| be9560f | Compact | 0.040 | 0.27% | 48896 | Unmeasured |
+| be9560f | Expanded | 0.500 | 3.33% | 49464 | Unmeasured |
+| Intermediate | Compact | 0.010 | 0.07% | 49272 | 0.000 |
+| Intermediate | Expanded | 0.500 | 3.33% | 49812 | 0.000 |
+| Before checkpoint changes | Compact | 0.200 | 1.33% | 49400 | 0.000 |
+| Before checkpoint changes | Expanded | 0.530 | 3.53% | 49940 | 0.000 |
+| Latest | Compact | 0.000 | Below tick resolution | 47828 | 0.000 |
+| Latest | Expanded | 0.440 | 2.93% | 47772 | 0.000 |
+
+The latest sample followed a period of high system load during compilation. The kernel reported a slightly lower VmHWM for the second reading. Retain both raw readings and use the larger value for the observed peak. The CPU clock has 0.01 s resolution.
+
+A separate 60-second sample ran the release binary before the shutdown retry and checkpoint changes under a private D-Bus session with an empty XDG configuration and no player. After a four-second warmup, /proc samples every ten seconds showed a CPU tick delta of zero (0.01 s granularity), RSS of 46952–47336 KiB and zero child processes at each sample. This is a short idle observation. It excludes initialization and cannot rule out short-lived subprocesses.
+
+Allow for tick rounding and run-to-run variation. These samples do not establish a sustained CPU improvement or memory stability. The increased height of the music card includes the player choice row.
+
+### Confirmed behavior
+
+The latest build passed 41 Rust unit tests and one isolated Cinnamon/X11 smoke test. The smoke test included repeated application of Preferences, opening and collapsing during transitions, placement, task deletion and undo, planner readback, paused focus recovery, a failed planner flush against a corrupted fixture, successful retry after removing that fixture, and the Cinnamon lease. The modal shutdown buttons themselves have not been automated. Both isolated Python integration scripts passed. Six calendar fixtures and six installer assertions passed. Formatting, cargo check and the locked release build succeeded.
+
+During failure injection, gio 0.18's on-connection name callback attempted to unwrap a missing connection during bus shutdown. The panel now subscribes to owner changes before requesting the name, handles disconnection explicitly and leaves the window available in floating mode. The media test also guards against killing the fixture when disconnecting one simulated player.
+
+### Remaining checks
+
+Clippy is missing from the local stable toolchain. Verify full translation coverage, long-running memory and redraw behavior, real playback and seek behavior across players, headset port naming, charging transitions, suspend and resume, and live Google accounts before tagging. The test harness observed unrelated GVfs mount and wsdd warnings in isolated sessions. The repository does not install any system packages.
+
 
 The GTK main loop owns all UI state in `src/main.rs`. Register a tile in
 `config::WIDGETS` and implement its construction in `widgets::Tiles::add`. Add the preference label in `preferences.rs`.

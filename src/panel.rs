@@ -54,10 +54,31 @@ impl App {
             let Ok(bus) = gio::bus_get_future(gio::BusType::Session).await else {
                 return;
             };
+            bus.set_exit_on_close(false);
             let Some(app) = weak.upgrade() else {
                 return;
             };
             let group = gio::SimpleActionGroup::new();
+            for name in platform::ACTIONS {
+                let action = gio::SimpleAction::new(name, None);
+                let w = weak.clone();
+                action.connect_activate(move |_, _| {
+                    if let Some(a) = w.upgrade() {
+                        match name {
+                            "preferences" => a.preferences(),
+                            "play-pause" => {
+                                if let Some(b) =
+                                    a.play.borrow().upgrade().filter(|b| b.is_sensitive())
+                                {
+                                    b.emit_clicked();
+                                }
+                            }
+                            _ => a.toggle_click(),
+                        }
+                    }
+                });
+                group.add_action(&action);
+            }
             group.add_action(&app.track);
             group.add_action(&app.bands);
             let visible =
@@ -95,37 +116,80 @@ impl App {
             {
                 return;
             }
-            gio::bus_own_name_on_connection(
-                &bus,
-                "io.github.lunette.Desktop",
-                gio::BusNameOwnerFlags::DO_NOT_QUEUE,
-                |_, _| {},
-                |_, _| gtk::main_quit(),
-            );
+            // gio 0.18's on-connection name callbacks unwrap a nullable connection
+            // on bus loss. Use explicit daemon requests and owner signals instead.
             let lease = gio::SimpleAction::new("lease", Some(&bool::static_variant_type()));
-            lease.connect_activate(move |_, arg| {
-                if let Some(a) = weak.upgrade() {
-                    a.dock(arg.and_then(|v| v.get()).unwrap_or(false));
+            let w = weak.clone();
+            lease.connect_activate(move |_, _| {
+                if let Some(a) = w.upgrade() {
+                    a.dock(false);
+                    if let Some(m) = a.music.borrow().upgrade() {
+                        m.disconnected();
+                    }
                 }
             });
-            let on: glib::SendWeakRef<_> = lease.downgrade().into();
-            let off = on.clone();
-            app.lease.replace(Some(lease));
-            gio::bus_watch_name_on_connection(
-                &bus,
-                "io.github.lunette.Cinnamon",
-                gio::BusNameWatcherFlags::NONE,
-                move |_, _, _| {
-                    if let Some(a) = on.upgrade() {
-                        a.activate(Some(&true.to_variant()));
-                    }
-                },
-                move |_, _| {
-                    if let Some(a) = off.upgrade() {
+            let off: glib::SendWeakRef<_> = lease.downgrade().into();
+            bus.connect_closed(move |_, _, _| {
+                let w = off.clone();
+                glib::idle_add_once(move || {
+                    if let Some(a) = w.upgrade() {
                         a.activate(Some(&false.to_variant()));
+                    }
+                });
+            });
+            app.lease.replace(Some(lease));
+            drop(app);
+            const CINNAMON: &str = "io.github.lunette.Cinnamon";
+            const DBUS: &str = "org.freedesktop.DBus";
+            let request = |name: &str, args: glib::Variant| {
+                bus.call_future(
+                    Some(DBUS),
+                    "/org/freedesktop/DBus",
+                    DBUS,
+                    name,
+                    Some(&args),
+                    None,
+                    gio::DBusCallFlags::NONE,
+                    1500,
+                )
+            };
+            let changed = Rc::new(Cell::new(false));
+            let seen = changed.clone();
+            let w = weak.clone();
+            let watch = bus.signal_subscribe(
+                Some(DBUS),
+                Some(DBUS),
+                Some("NameOwnerChanged"),
+                Some("/org/freedesktop/DBus"),
+                Some(CINNAMON),
+                gio::DBusSignalFlags::NONE,
+                move |_, _, _, _, _, args| {
+                    if let Some((_, _, owner)) = args.get::<(String, String, String)>() {
+                        seen.set(true);
+                        if let Some(a) = w.upgrade() {
+                            a.dock(!owner.is_empty());
+                        }
                     }
                 },
             );
+            let result = request(
+                "RequestName",
+                ("io.github.lunette.Desktop", 4u32).to_variant(),
+            )
+            .await;
+            if !matches!(result.ok().and_then(|v| v.get::<(u32,)>()), Some((1 | 4,))) {
+                bus.signal_unsubscribe(watch);
+                return;
+            }
+            let owned = request("NameHasOwner", (CINNAMON,).to_variant())
+                .await
+                .ok()
+                .and_then(|v| v.get::<(bool,)>());
+            if !changed.get() {
+                if let (Some(a), Some((attached,))) = (weak.upgrade(), owned) {
+                    a.dock(attached);
+                }
+            }
         });
     }
 }

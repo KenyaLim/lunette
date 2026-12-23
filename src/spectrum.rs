@@ -144,6 +144,15 @@ pub struct Meter {
     playing: Cell<bool>,
     frame: Cell<Frame>,
     run: RefCell<Option<Capture>>,
+    interval: u64,
+    retry: RefCell<Option<glib::SourceId>>,
+}
+impl Drop for Meter {
+    fn drop(&mut self) {
+        if let Some(id) = self.retry.take() {
+            id.remove();
+        }
+    }
 }
 impl Meter {
     pub fn new(
@@ -158,6 +167,12 @@ impl Meter {
             playing: Cell::new(false),
             frame: Cell::new([0.; BANDS]),
             run: RefCell::default(),
+            interval: if c.s("profile") == "Power Saver" {
+                100
+            } else {
+                43
+            },
+            retry: RefCell::default(),
         });
         let a = c.s("accent").parse::<gtk::gdk::RGBA>().unwrap();
         let b = c.s("secondary").parse::<gtk::gdk::RGBA>().unwrap();
@@ -248,11 +263,14 @@ impl Meter {
         if !self.playing.get()
             || !(self.panel.borrow().is_some() || self.small.is_mapped() || self.large.is_mapped())
         {
+            if let Some(id) = self.retry.take() {
+                id.remove();
+            }
             self.run.take();
             self.display([0.; BANDS]);
             return;
         }
-        if self.run.borrow().is_some() {
+        if self.retry.borrow().is_some() || self.run.borrow().is_some() {
             return;
         }
         let shared = Arc::new(Mutex::new(Stream::default()));
@@ -264,7 +282,7 @@ impl Meter {
         self.large.set_tooltip_text(Some("Spektrum keluaran audio"));
         let weak = Rc::downgrade(self);
         let state = shared.clone();
-        let id = glib::timeout_add_local(Duration::from_millis(43), move || {
+        let id = glib::timeout_add_local(Duration::from_millis(self.interval), move || {
             let Some(m) = weak.upgrade() else {
                 return glib::ControlFlow::Break;
             };
@@ -279,6 +297,17 @@ impl Meter {
                 if let Some(r) = m.run.borrow_mut().as_mut() {
                     r.timer.take();
                 }
+                m.run.take();
+                let weak = Rc::downgrade(&m);
+                m.retry.replace(Some(glib::timeout_add_local_once(
+                    Duration::from_secs(10),
+                    move || {
+                        if let Some(m) = weak.upgrade() {
+                            m.retry.take();
+                            m.sync();
+                        }
+                    },
+                )));
                 return glib::ControlFlow::Break;
             }
             m.display(frame);

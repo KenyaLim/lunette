@@ -1,12 +1,7 @@
 //! Local wall-clock alarms. Only one deadline per task is ever pending.
 use gtk::glib::DateTime;
 use serde_json::{json, Value};
-use std::{
-    fs,
-    io::{self, Write},
-    os::unix::fs::OpenOptionsExt,
-    path::Path,
-};
+use std::{fs, io, path::Path};
 
 #[derive(Clone, Debug, Default)]
 pub struct Task {
@@ -14,6 +9,7 @@ pub struct Task {
     pub due: Option<i64>,
     pub repeat: i64,
     pub done: bool,
+    pub important: bool,
 }
 
 impl Task {
@@ -35,17 +31,32 @@ impl Task {
         if title.is_empty() || title.contains('\0') {
             return None;
         }
+        if (!item["due"].is_null()
+            && !item["due"]
+                .as_i64()
+                .is_some_and(|n| (1..=253402300799).contains(&n)))
+            || item.get("repeat").is_some_and(|r| {
+                !r.as_i64()
+                    .is_some_and(|n| n == 0 || (60..=31536000).contains(&n))
+            })
+            || ["done", "important"]
+                .iter()
+                .any(|k| item.get(*k).is_some_and(|v| !v.is_boolean()))
+        {
+            return None;
+        }
         let due = item["due"]
             .as_i64()
             .filter(|n| (1..=253402300799).contains(n));
         let repeat = item["repeat"]
             .as_i64()
-            .filter(|n| (60..=86400).contains(n))
+            .filter(|n| (60..=31536000).contains(n))
             .unwrap_or(0);
         Some(Self {
             title: title.to_string(),
             due,
             repeat,
+            important: item["important"] == true,
             done: item["done"].as_bool().unwrap_or(false),
         })
     }
@@ -64,6 +75,15 @@ pub fn deadline(text: &str, now: &DateTime) -> Result<Option<i64>, &'static str>
             .filter(|n| (1..=525600).contains(n))
             .ok_or(bad)?;
         return Ok(Some(now.to_unix() + mins * 60));
+    }
+    if let Some((day, hour)) = text.split_once(' ') {
+        let iso = format!("{day}T{hour}:00");
+        let d =
+            DateTime::from_iso8601(&iso, Some(&gtk::glib::TimeZone::local())).map_err(|_| bad)?;
+        if d.format("%F %R").map_err(|_| bad)?.as_str() != text {
+            return Err(bad);
+        }
+        return Ok(Some(d.to_unix()));
     }
     let (h, m) = text.split_once(':').ok_or(bad)?;
     if m.len() != 2 || h.len() > 2 || !h.bytes().chain(m.bytes()).all(|b| b.is_ascii_digit()) {
@@ -85,14 +105,23 @@ pub fn deadline(text: &str, now: &DateTime) -> Result<Option<i64>, &'static str>
 pub struct Data {
     pub tasks: Vec<Task>,
     pub note: String,
+    pub notes: Vec<String>,
+    pub history: Vec<(i64, u32)>,
+    pub session: Option<(u32, i32, i64)>,
 }
 impl Data {
+    pub fn restore_task(&mut self, index: usize, task: Task) {
+        self.tasks.insert(index.min(self.tasks.len()), task);
+    }
     pub fn load(dir: &Path) -> io::Result<Self> {
         let bytes = match fs::read(dir.join("planner.json")) {
             Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Self::default()),
             result => result?,
         };
-        let v: Value = serde_json::from_slice(&bytes)?;
+        Self::decode(&bytes)
+    }
+    fn decode(bytes: &[u8]) -> io::Result<Self> {
+        let v: Value = serde_json::from_slice(bytes)?;
         let invalid = || io::Error::new(io::ErrorKind::InvalidData, "planner.json");
         let tasks = v["tasks"]
             .as_array()
@@ -106,32 +135,78 @@ impl Data {
             .filter(|s| !s.contains('\0'))
             .ok_or_else(invalid)?
             .to_string();
-        Ok(Self { tasks, note })
+        let notes: Vec<String> = v
+            .get("notes")
+            .cloned()
+            .map(serde_json::from_value)
+            .transpose()?
+            .unwrap_or_default();
+        let history: Vec<(i64, u32)> = v
+            .get("history")
+            .cloned()
+            .map(serde_json::from_value)
+            .transpose()?
+            .unwrap_or_default();
+        let session: Option<(u32, i32, i64)> = serde_json::from_value(v["session"].clone())?;
+        if notes.iter().any(|n| n.contains('\0'))
+            || v.get("schema").is_some_and(|n| n != 1 && n != 2)
+            || session.is_some_and(|(mode, min, elapsed)| {
+                mode > 4 || !(1..=720).contains(&min) || !(0..=31536000000000).contains(&elapsed)
+            })
+            || history.iter().any(|(_, min)| !(1..=720).contains(min))
+        {
+            return Err(invalid());
+        }
+        Ok(Self {
+            tasks,
+            note,
+            notes,
+            history,
+            session,
+        })
     }
     pub fn save(&self, dir: &Path) -> io::Result<()> {
         fs::create_dir_all(dir)?;
         let tasks: Vec<_> = self
             .tasks
             .iter()
-            .map(|t| json!({"title":t.title,"due":t.due,"repeat":t.repeat,"done":t.done}))
+            .map(|t| json!({"title":t.title,"due":t.due,"repeat":t.repeat,"done":t.done,"important":t.important}))
             .collect();
-        let tmp = dir.join(format!(".planner-{}", std::process::id()));
-        let mut f = fs::OpenOptions::new()
-            .create_new(true)
-            .write(true)
-            .mode(0o600)
-            .open(&tmp)?;
-        let result = (|| {
-            f.write_all(&serde_json::to_vec_pretty(
-                &json!({"tasks":tasks,"note":self.note}),
-            )?)?;
-            f.sync_all()?;
-            fs::rename(&tmp, dir.join("planner.json"))
-        })();
-        if result.is_err() {
-            let _ = fs::remove_file(tmp);
+        let bytes = serde_json::to_vec_pretty(
+            &json!({"schema":2,"tasks":tasks,"note":self.note,"notes":self.notes,"history":self.history,"session":self.session}),
+        )?;
+        Self::decode(&bytes)?;
+        match fs::read(dir.join("planner.json")) {
+            Ok(old) => {
+                Self::decode(&old)?;
+                if old == bytes {
+                    return Ok(());
+                }
+                crate::storage::replace(dir, "planner.bak", &old)?;
+            }
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {
+                if !dir.join("planner.bak").try_exists()? {
+                    crate::storage::replace(dir, "planner.bak", &bytes)?;
+                }
+            }
+            Err(e) => return Err(e),
         }
-        result
+        crate::storage::replace(dir, "planner.json", &bytes)
+    }
+    pub fn restore(dir: &Path) -> io::Result<()> {
+        let backup = fs::read(dir.join("planner.bak"))?;
+        Self::decode(&backup)?;
+        let file = dir.join("planner.json");
+        match fs::read(file) {
+            Ok(old) => crate::storage::replace(
+                dir,
+                &format!("planner.before-{}", gtk::glib::real_time()),
+                &old,
+            )?,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e),
+        }
+        crate::storage::replace(dir, "planner.json", &backup)
     }
 }
 #[cfg(test)]
@@ -141,6 +216,7 @@ mod tests {
     fn time_input() {
         let now = DateTime::from_local(2026, 12, 31, 23, 50, 0.).unwrap();
         assert_eq!(deadline("00:05", &now), Ok(Some(now.to_unix() + 900)));
+        assert_eq!(deadline("2027-01-01 00:05", &now), deadline("+15", &now));
         assert_eq!(deadline("+15", &now), deadline("00:05", &now));
         assert_eq!(deadline("", &now), Ok(None));
         for input in ["24:00", "09:60", "+0", "08:", "-1:03"] {
@@ -165,11 +241,24 @@ mod tests {
         assert!(!t.fire(350));
     }
     #[test]
+    fn legacy_and_undo() {
+        let mut data = Data::decode(br#"{"tasks":[{"title":"Demo"}],"note":"A"}"#).unwrap();
+        let task = data.tasks.remove(0);
+        data.restore_task(0, task);
+        assert_eq!(data.tasks[0].title, "Demo");
+        assert_eq!(data.note, "A");
+        assert!(data.notes.is_empty());
+        assert!(Data::decode(br#"{"schema":3,"tasks":[],"note":"A"}"#).is_err());
+    }
+    #[test]
     fn persistence() {
         let dir = std::env::temp_dir().join(format!("planner-{}", std::process::id()));
         fs::create_dir(&dir).unwrap();
         let data = Data {
             note: "Satu\nDua".into(),
+            notes: vec!["Dua".into()],
+            history: vec![],
+            session: None,
             tasks: vec![Task {
                 title: "Minum".into(),
                 due: Some(100),
@@ -182,9 +271,39 @@ mod tests {
         assert_eq!(read.note, data.note);
         assert_eq!(read.tasks[0].due, Some(100));
         let file = dir.join("planner.json");
+        Data::default().save(&dir).unwrap();
+        fs::write(&file, "{").unwrap();
+        assert!(data.save(&dir).is_err());
+        assert_eq!(fs::read_to_string(&file).unwrap(), "{");
+        Data::restore(&dir).unwrap();
+        assert_eq!(Data::load(&dir).unwrap().note, data.note);
         fs::write(&file, "{").unwrap();
         assert!(Data::load(&dir).is_err());
-        fs::remove_file(file).unwrap();
-        fs::remove_dir(dir).unwrap();
+        fs::remove_dir_all(dir).unwrap();
     }
+}
+
+#[test]
+fn shutdown_flushes_note_and_reports_failure() {
+    let dir = std::env::temp_dir().join(format!("lunette-flush-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let path = dir.clone();
+    let q = crate::storage::Queue::new(move |d: &Data| d.save(&path));
+    let d = Data {
+        note: "Pending".into(),
+        ..Default::default()
+    };
+    drop(q.submit(d.clone()));
+    assert!(q.drain());
+    assert_eq!(Data::load(&dir).unwrap().note, d.note);
+    fs::write(
+        dir.join("planner.json"),
+        br#"{"tasks":[{"title":"X","due":"bad"}],"note":""}"#,
+    )
+    .unwrap();
+    drop(q.submit(d));
+    assert!(!q.drain());
+    assert!(!q.retry_failed());
+    assert!(Data::load(&dir).is_err());
+    fs::remove_dir_all(dir).unwrap();
 }

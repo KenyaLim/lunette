@@ -8,8 +8,6 @@ use std::{
     cell::{Cell, RefCell},
     path::PathBuf,
     rc::Rc,
-    sync::mpsc,
-    thread,
     time::Duration,
 };
 
@@ -17,100 +15,19 @@ fn now() -> i64 {
     glib::real_time() / 1_000_000
 }
 
-struct Alerts {
-    banner: gtk::Revealer,
-    label: gtk::Label,
-    expiry: Cell<Option<glib::SourceId>>,
-    desktop: Cell<bool>,
-}
-impl Alerts {
-    fn new() -> Rc<Self> {
-        let banner = gtk::Revealer::new();
-        banner.set_transition_type(gtk::RevealerTransitionType::SlideRight);
-        let label = gtk::Label::new(None);
-        label.set_max_width_chars(28);
-        label.set_ellipsize(gtk::pango::EllipsizeMode::End);
-        label.set_widget_name("alert");
-        banner.add(&label);
-        Rc::new(Self {
-            banner,
-            label,
-            expiry: Cell::new(None),
-            desktop: Cell::new(true),
-        })
-    }
-    fn show(self: &Rc<Self>, message: &str) {
-        self.label.set_text(&format!("●  {message}"));
-        self.banner.set_reveal_child(true);
-        if let Some(id) = self.expiry.take() {
-            id.remove();
-        }
-        let weak = Rc::downgrade(self);
-        self.expiry.set(Some(glib::timeout_add_local_once(
-            Duration::from_secs(10),
-            move || {
-                if let Some(a) = weak.upgrade() {
-                    a.expiry.take();
-                    a.banner.set_reveal_child(false);
-                }
-            },
-        )));
-        if self.desktop.get() {
-            let text = message.to_owned();
-            glib::MainContext::default().spawn_local(async move {
-                let _ = gtk::gio::spawn_blocking(move || {
-                    std::process::Command::new("timeout")
-                        .args(["5", "notify-send", "-a", "Lunette", "--", "Lunette", &text])
-                        .status()
-                })
-                .await;
-            });
-        }
-    }
-}
-
-// Serial writes prevent an older autosave replacing a newer one.
-struct Writer {
-    send: Option<mpsc::Sender<Data>>,
-    worker: Option<thread::JoinHandle<()>>,
-    failed: std::sync::Arc<std::sync::atomic::AtomicBool>,
-}
-impl Writer {
-    fn new(dir: PathBuf) -> Self {
-        let (tx, rx) = mpsc::channel::<Data>();
-        let failed = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let flag = failed.clone();
-        let worker = thread::spawn(move || {
-            while let Ok(mut data) = rx.recv() {
-                while let Ok(new) = rx.try_recv() {
-                    data = new;
-                }
-                flag.store(
-                    data.save(&dir).is_err(),
-                    std::sync::atomic::Ordering::Release,
-                );
-            }
-        });
-        Self {
-            send: Some(tx),
-            worker: Some(worker),
-            failed,
-        }
-    }
-}
-impl Drop for Writer {
-    fn drop(&mut self) {
-        self.send.take();
-        if let Some(worker) = self.worker.take() {
-            let _ = worker.join();
-        }
-    }
-}
-
+mod notes;
+mod tasks;
+use crate::events::Alerts;
 pub struct Planner {
     data: RefCell<Data>,
-    writer: Option<Writer>,
-    alerts: Rc<Alerts>,
+    writer: Option<crate::storage::Queue<Data>>,
+    revision: Cell<u64>,
+    status: gtk::Label,
+    retry: gtk::Button,
+    pub alerts: Rc<Alerts>,
+    query: RefCell<String>,
+    filter: Cell<u32>,
+    deleted: RefCell<Option<(usize, Task)>>,
     tasks: gtk::Box,
     list: gtk::Box,
     notes: gtk::Box,
@@ -140,12 +57,27 @@ impl Planner {
     pub fn new(dir: PathBuf) -> Rc<Self> {
         let alerts = Alerts::new();
         let alert = alerts.clone();
-        let focus = Focus::new(move |s| alert.show(s));
+        let focus = Focus::new(move |s| {
+            if s.starts_with("Pomodoro") {
+                if let Some(m) = alert.mascot.borrow().upgrade() {
+                    m.celebrate("happy_focus");
+                }
+            }
+            alert.show("event_focus", s)
+        });
         let result = Data::load(&dir);
         let p = Rc::new(Self {
             data: RefCell::new(result.as_ref().cloned().unwrap_or_default()),
-            writer: result.is_ok().then(|| Writer::new(dir)),
+            writer: result
+                .is_ok()
+                .then(|| crate::storage::Queue::new(move |data: &Data| data.save(&dir))),
+            revision: Cell::new(0),
+            status: gtk::Label::new(Some(crate::i18n::tr("Catatan lokal"))),
+            retry: gtk::Button::with_label(crate::i18n::tr("Coba lagi")),
             alerts,
+            query: Default::default(),
+            filter: Default::default(),
+            deleted: Default::default(),
             tasks: column(),
             notes: column(),
             focus,
@@ -160,7 +92,7 @@ impl Planner {
         } else {
             for tab in [&p.tasks, &p.notes] {
                 tab.add(&gtk::Label::new(Some(
-                    "Periksa planner.json sebelum mengedit.",
+                    "Data rusak atau tak terbaca. Tutup Lunette.\nPulihkan cadangan dengan --restore-planner.",
                 )));
             }
         }
@@ -180,9 +112,8 @@ impl Planner {
         home: &gtk::Box,
         c: &crate::config::Config,
     ) {
-        self.alerts.desktop.set(c.0["desktop_alerts"] == true);
-        self.alerts.banner.set_transition_duration(c.duration(225));
-
+        self.alerts.configure(c);
+        self.focus.configure(self, c);
         header.add(&self.alerts.banner);
         header.add(&self.focus.badge);
         let stack = gtk::Stack::new();
@@ -192,14 +123,14 @@ impl Planner {
         stack.set_interpolate_size(true);
         // Reused tool pages may already be visible when rebuilding the stack.
         home.show();
-        stack.add_titled(home, "home", "Utama");
-        let mut tabs = vec![("home", "Utama")];
+        stack.add_titled(home, "home", crate::i18n::tr("Utama"));
+        let mut tabs = vec![("home", crate::i18n::tr("Utama"))];
         let world = world();
         for (key, name, page) in [
-            ("tasks", "Tugas", &self.tasks),
-            ("focus", "Fokus", &self.focus.page),
-            ("notes", "Catatan", &self.notes),
-            ("world", "Waktu", &world),
+            ("tasks", crate::i18n::tr("Tugas"), &self.tasks),
+            ("focus", crate::i18n::tr("Fokus"), &self.focus.page),
+            ("notes", crate::i18n::tr("Catatan"), &self.notes),
+            ("world", crate::i18n::tr("Waktu"), &world),
         ] {
             if c.0[key] != true {
                 continue;
@@ -249,27 +180,34 @@ impl Planner {
         body.add(&stack);
         self.schedule();
     }
+    pub fn error(&self, message: &str) {
+        self.alerts.show("error", message);
+    }
     fn save(self: &Rc<Self>) {
-        if let Some(writer) = &self.writer {
-            let _ = writer
-                .send
-                .as_ref()
-                .unwrap()
-                .send(self.data.borrow().clone());
-            let weak = Rc::downgrade(self);
-            glib::timeout_add_local_once(Duration::from_secs(1), move || {
-                if let Some(p) = weak.upgrade() {
-                    if p.writer
-                        .as_ref()
-                        .unwrap()
-                        .failed
-                        .load(std::sync::atomic::Ordering::Acquire)
-                    {
-                        p.alerts.show("Gagal menyimpan planner.json");
-                    }
-                }
-            });
+        let Some(writer) = &self.writer else { return };
+        if let Some(id) = self.delay.take() {
+            id.remove();
         }
+        let revision = self.revision.get() + 1;
+        self.revision.set(revision);
+        self.status.set_text(crate::i18n::tr("Menyimpan…"));
+        self.retry.hide();
+        let receipt = writer.submit(self.data.borrow().clone());
+        let weak = Rc::downgrade(self);
+        glib::MainContext::default().spawn_local(async move {
+            let ok = matches!(receipt.await, Ok(Ok(())));
+            if let Some(p) = weak.upgrade().filter(|p| p.revision.get() == revision) {
+                p.retry.set_visible(!ok);
+                p.status.set_text(if ok {
+                    crate::i18n::tr("Tersimpan")
+                } else {
+                    crate::i18n::tr("Gagal menyimpan")
+                });
+                if !ok {
+                    p.error("Gagal menyimpan planner.json");
+                }
+            }
+        });
     }
     fn schedule(self: &Rc<Self>) {
         if let Some(id) = self.alarm.take() {
@@ -298,7 +236,7 @@ impl Planner {
                     }
                 }
                 if !due.is_empty() {
-                    p.alerts.show(&due.join(" · "));
+                    p.alerts.show("event_task", &due.join(" · "));
                     p.save();
                     p.render();
                 }
@@ -308,7 +246,7 @@ impl Planner {
     }
     fn make_tasks(self: &Rc<Self>) {
         let entry = gtk::Entry::new();
-        entry.set_placeholder_text(Some("Tulis tugas atau pengingat…"));
+        entry.set_placeholder_text(Some(crate::i18n::tr("Tulis tugas atau pengingat…")));
         entry.set_max_length(160);
         entry.set_widget_name("task-title");
         self.tasks.add(&entry);
@@ -334,7 +272,7 @@ impl Planner {
         }
         repeat.set_active(Some(0));
         line.add(&repeat);
-        let add = gtk::Button::with_label("Tambah");
+        let add = gtk::Button::with_label(crate::i18n::tr("Tambah"));
         add.set_widget_name("primary");
         line.add(&add);
         self.tasks.add(&line);
@@ -362,7 +300,8 @@ impl Planner {
         error.set_widget_name("task-error");
         error.set_no_show_all(true);
         self.tasks.add(&error);
-        self.tasks.add(&scroll(&self.list, 110));
+        self.filters();
+        self.tasks.add(&scroll(&self.list, 122));
         for field in [&entry, &time] {
             let weak = add.downgrade();
             field.connect_activate(move |_| {
@@ -403,6 +342,7 @@ impl Planner {
                     due: due.unwrap(),
                     repeat: interval,
                     done: false,
+                    important: false,
                 },
             );
             entry.set_text("");
@@ -421,24 +361,44 @@ impl Planner {
             self.list.remove(&child);
         }
         let data = self.data.borrow();
-        if data.tasks.is_empty() {
-            self.list.add(&gtk::Label::new(Some("Belum ada tugas")));
-        }
+
         for (index, t) in data.tasks.iter().enumerate() {
+            if !t
+                .title
+                .to_lowercase()
+                .contains(self.query.borrow().as_str())
+                || match self.filter.get() {
+                    1 => t.done,
+                    2 => !t.done,
+                    3 => !t.important,
+                    _ => false,
+                }
+            {
+                continue;
+            }
             let line = row();
             line.set_widget_name("task-row");
             let done = gtk::CheckButton::new();
             done.set_active(t.done);
-            done.set_tooltip_text(Some("Selesai"));
+            done.set_tooltip_text(Some(crate::i18n::tr("Selesai")));
             line.add(&done);
             let weak = Rc::downgrade(self);
             done.connect_toggled(move |b| {
                 if let Some(p) = weak.upgrade() {
                     p.data.borrow_mut().tasks[index].done = b.is_active();
+                    if b.is_active() {
+                        if let Some(m) = p.alerts.mascot.borrow().upgrade() {
+                            m.celebrate("happy_task");
+                        }
+                    }
                     p.changed();
                 }
             });
-            let name = gtk::Label::new(Some(&t.title));
+            let name = gtk::Label::new(Some(&format!(
+                "{}{}",
+                if t.important { "★ " } else { "" },
+                t.title
+            )));
             name.set_xalign(0.);
             name.set_tooltip_text(Some(&t.title));
             name.set_ellipsize(gtk::pango::EllipsizeMode::End);
@@ -452,54 +412,27 @@ impl Planner {
                 line.add(&tag);
             }
             let weak = Rc::downgrade(self);
-            let remove = button("edit-delete-symbolic", "Hapus", move || {
-                if let Some(p) = weak.upgrade() {
-                    p.data.borrow_mut().tasks.remove(index);
-                    p.changed();
-                }
-            });
+            line.add(&self.edit(index, t));
+            let remove = button(
+                "edit-delete-symbolic",
+                crate::i18n::tr("Hapus"),
+                move || {
+                    if let Some(p) = weak.upgrade() {
+                        let removed = p.data.borrow_mut().tasks.remove(index);
+                        p.deleted.replace(Some((index, removed)));
+                        p.changed();
+                    }
+                },
+            );
             remove.set_widget_name("delete-task");
             line.add(&remove);
             self.list.add(&line);
         }
+        if self.list.children().is_empty() {
+            self.list
+                .add(&gtk::Label::new(Some(crate::i18n::tr("Tidak ada tugas"))));
+        }
         self.list.show_all();
-    }
-    fn make_notes(self: &Rc<Self>) {
-        let view = gtk::TextView::new();
-        view.set_widget_name("note-editor");
-        view.set_wrap_mode(gtk::WrapMode::WordChar);
-        view.set_top_margin(8);
-        view.set_bottom_margin(8);
-        view.set_left_margin(8);
-        view.set_right_margin(8);
-        let buffer = view.buffer().unwrap();
-        buffer.set_text(&self.data.borrow().note);
-        self.notes.add(&scroll(&view, 165));
-        let caption = gtk::Label::new(Some("Catatan lokal · Simpan otomatis"));
-        caption.set_widget_name("caption");
-        self.notes.add(&caption);
-        let weak = Rc::downgrade(self);
-        buffer.connect_changed(move |buf| {
-            if let Some(p) = weak.upgrade() {
-                p.data.borrow_mut().note = buf
-                    .text(&buf.start_iter(), &buf.end_iter(), false)
-                    .unwrap_or_default()
-                    .to_string();
-                if let Some(id) = p.delay.take() {
-                    id.remove();
-                }
-                let weak = weak.clone();
-                p.delay.set(Some(glib::timeout_add_local_once(
-                    Duration::from_millis(450),
-                    move || {
-                        if let Some(p) = weak.upgrade() {
-                            p.delay.take();
-                            p.save();
-                        }
-                    },
-                )));
-            }
-        });
     }
     #[cfg(test)]
     pub fn test_alarm(self: &Rc<Self>) {
@@ -510,13 +443,43 @@ impl Planner {
         });
         self.schedule();
     }
-    pub fn flush(&self) {
-        if let Some(id) = self.delay.take() {
-            id.remove();
-            if let Some(w) = &self.writer {
-                let _ = w.send.as_ref().unwrap().send(self.data.borrow().clone());
-            }
+    pub fn session(&self) -> Option<(u32, i32, i64)> {
+        self.data.borrow().session
+    }
+    pub fn history(&self) -> Vec<(i64, u32)> {
+        self.data.borrow().history.clone()
+    }
+    pub fn completed(self: &Rc<Self>, min: u32) {
+        self.data.borrow_mut().history.push((now(), min));
+        self.data.borrow_mut().session = None;
+        self.save();
+    }
+    pub fn checkpoint(self: &Rc<Self>, session: Option<(u32, i32, i64)>) {
+        if self.session() != session {
+            self.data.borrow_mut().session = session;
+            self.save();
         }
+    }
+    pub fn retry_failed(&self) -> bool {
+        self.writer.as_ref().is_none_or(|w| w.retry_failed())
+    }
+    pub fn flush(&self) -> bool {
+        if let Some(id) = self.alarm.take() {
+            id.remove();
+        }
+        self.focus.stop();
+        let session = self.focus.snapshot();
+        let pending = self.delay.take();
+        let dirty = pending.is_some() || self.session() != session;
+        if let Some(id) = pending {
+            id.remove();
+        }
+        let Some(w) = &self.writer else { return true };
+        if dirty {
+            self.data.borrow_mut().session = session;
+            drop(w.submit(self.data.borrow().clone()));
+        }
+        w.drain()
     }
 }
 

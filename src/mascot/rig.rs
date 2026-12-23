@@ -169,3 +169,16 @@ fn rig_loads() {
         .iter()
         .all(|layer| layer.has_alpha() && layer.width() == 192));
 }
+
+pub fn bow(ctx: &Context) {
+    ctx.set_source_rgb(0.88, 0.32, 0.52);
+    for x in [109., 131.] {
+        ctx.move_to(120., 60.);
+        ctx.curve_to(x, 44., x, 51., x, 60.);
+        ctx.curve_to(x, 71., x, 72., 120., 60.);
+        let _ = ctx.fill();
+    }
+    ctx.set_source_rgb(1., 0.72, 0.82);
+    ctx.arc(120., 60., 4., 0., TAU);
+    let _ = ctx.fill();
+}

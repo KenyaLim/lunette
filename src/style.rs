@@ -13,6 +13,8 @@ pub fn palette(c: &Config) -> (&str, &str, &str) {
 }
 pub fn css(c: &Config) -> String {
     let (fg, accent, secondary) = palette(c);
+    let ink = crate::theme::ink(c.s("background"), accent, fg);
+    let on_accent = crate::theme::ink(accent, c.s("background"), fg);
     let (alpha, _) = c.opacities();
     let weight = match c.s("font_weight") {
         "Regular" => 400,
@@ -46,12 +48,17 @@ pub fn css(c: &Config) -> String {
  min-height: 18px;
  border-radius: 12px;
 }}
+#lunette button:focus {{outline:2px solid {blue};outline-offset:-2px;}}
+#lunette button:active {{background:alpha({pink},0.28);}}
+#lunette button:disabled image {{opacity:0.42;}}
+#lunette #media scale trough {{min-height:4px;border:none;background:alpha({fg},0.18);}}
+#lunette #media scale highlight {{background:{pink};}}
 #lunette button:hover {{ background: alpha({blue}, 0.16); }}
 #lunette #drag-dots {{color:{blue};}}
 #lunette #drag-handle:hover #drag-dots {{color:{pink};background-color:alpha({pink},0.13);border-radius:12px;}}
 #lunette #toggle {{padding:0 6px;min-height:0;}}
 #lunette #toggle-arrow {{padding:0 10px 0 4px;min-height:0;}}
-#lunette #toggle label {{ font-size:{compact}px; color: {pink}; font-weight: {heading}; }}
+#lunette #toggle label {{ font-size:{compact}px; color: {ink}; font-weight: {heading}; }}
 #lunette #system, #lunette #clock {{ color: {blue}; }}
 #lunette #media, #lunette #calendar {{
  background-color: alpha({fg}, 0.07);
@@ -62,7 +69,7 @@ pub fn css(c: &Config) -> String {
 #lunette #calendar viewport, #lunette #calendar scrolledwindow {{background:transparent; border:none;}}
 #lunette #calendar button {{padding: 3px 5px;}}
 #lunette #selected-day {{background: {pink};}}
-#lunette #selected-day label {{color:{bg};font-weight:{heading};}}
+#lunette #selected-day label {{color:{on_accent};font-weight:{heading};}}
 #lunette #toggle #now-playing {{color:{fg};font-weight:{weight};}}
 #lunette #artist, #lunette #system, #lunette #day label {{font-size:{small}px;color:{blue};}}
 #lunette #song {{font-weight:{heading};}}
@@ -73,7 +80,7 @@ pub fn css(c: &Config) -> String {
 #lunette #tabs button {{min-width:54px;padding:5px 6px;transition:background-color {ms}ms ease-out;}}
 #lunette #tabs label {{font-size:{small}px;}}
 #lunette #tabs button:checked,#lunette #focus-start,#lunette #primary {{background-color:{pink};}}
-#lunette #tabs button:checked label,#lunette #focus-start label,#lunette #primary label {{color:{bg};font-weight:{heading};}}
+#lunette #tabs button:checked label,#lunette #focus-start label,#lunette #primary label {{color:{on_accent};font-weight:{heading};}}
 #lunette #tool entry,#lunette #tool spinbutton,#lunette #tool combobox button,#lunette #tool textview {{
 background:mix({bg},{fg},0.05);border:1px solid alpha({fg},0.18);border-radius:10px;
 box-shadow:none;text-shadow:none;color:{fg};font-size:{font}px;min-height:32px;}}
@@ -99,7 +106,7 @@ box-shadow:none;text-shadow:none;color:{fg};font-size:{font}px;min-height:32px;}
 #lunette #tool #presets button {{background:alpha({blue},0.11);padding:5px 10px;}}
 #lunette #tool #presets button:hover {{background:alpha({blue},0.22);}}
 #lunette #presets label, #lunette #caption, #lunette #world-time {{font-size:{small}px;color:{blue};}}
-#lunette #task-error {{color:{pink};font-size:{small}px;}}
+#lunette #task-error {{color:{ink};font-size:{small}px;}}
 #lunette #tool #primary, #lunette #tool #focus-start {{padding:6px 12px;border-radius:10px;}}
 #lunette #tool #primary:hover, #lunette #tool #focus-start:hover {{background:mix({pink},{blue},0.22);}}
 #lunette #tool #delete-task:hover {{background:alpha({pink},0.16);}}
@@ -108,7 +115,7 @@ box-shadow:none;text-shadow:none;color:{fg};font-size:{font}px;min-height:32px;}
 #lunette #tool progressbar trough {{background:alpha({fg},0.13);border:none;min-height:5px;}}
 #lunette #tool progressbar progress {{background:{pink};border:none;min-height:5px;}}
 #lunette #tool progressbar text {{color:{fg};}}
-#lunette #countdown {{font-size:36px;font-weight:{heading};color:{pink};}}
+#lunette #countdown {{font-size:36px;font-weight:{heading};color:{ink};}}
 #lunette #when,#lunette #toggle #alert {{color:{blue};font-size:{small}px;}}
 #mascot {{background:transparent;border:none;box-shadow:none;padding:0;min-width:0;min-height:0;}}
 #mascot:hover {{background:alpha({pink},0.10);}}

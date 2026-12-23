@@ -122,16 +122,20 @@ pub struct Cover {
     pub small: gtk::DrawingArea,
     pub large: gtk::DrawingArea,
     image: RefCell<Option<Pixbuf>>,
+    pub accent: Option<gtk::CssProvider>,
     url: RefCell<String>,
+    generation: std::cell::Cell<u64>,
     online: bool,
 }
 impl Cover {
-    pub fn new(online: bool) -> Rc<Self> {
+    pub fn new(online: bool, accent: bool) -> Rc<Self> {
         let cover = Rc::new(Self {
             small: gtk::DrawingArea::new(),
             large: gtk::DrawingArea::new(),
             image: RefCell::default(),
+            accent: accent.then(gtk::CssProvider::new),
             url: RefCell::default(),
+            generation: Default::default(),
             online,
         });
         for (area, size) in [(&cover.small, 16), (&cover.large, 60)] {
@@ -183,6 +187,33 @@ impl Cover {
         cover
     }
     fn set(&self, image: Option<Pixbuf>) {
+        if let Some(css) = &self.accent {
+            if let Some(p) = &image {
+                let pixels = p.read_pixel_bytes();
+                let mut rgb = [0u64; 3];
+                let mut count = 0;
+                for y in (0..p.height()).step_by(6) {
+                    for x in (0..p.width()).step_by(6) {
+                        let i = (y * p.rowstride() + x * p.n_channels()) as usize;
+                        if p.has_alpha() && pixels[i + 3] < 128 {
+                            continue;
+                        }
+                        for j in 0..3 {
+                            rgb[j] += pixels[i + j] as u64;
+                        }
+                        count += 1;
+                    }
+                }
+                if count > 0 {
+                    let [r, g, b] = rgb.map(|v| v / count);
+                    let _ = css.load_from_data(
+                        format!("#play-pause {{background:rgba({r},{g},{b},0.36);}}").as_bytes(),
+                    );
+                }
+            } else {
+                let _ = css.load_from_data(b"");
+            }
+        }
         self.image.replace(image);
         self.small.queue_draw();
         self.large.queue_draw();
@@ -191,6 +222,8 @@ impl Cover {
         if *self.url.borrow() == url {
             return;
         }
+        let generation = self.generation.get() + 1;
+        self.generation.set(generation);
         self.url.replace(url.clone());
         self.set(None);
         if url.is_empty() {
@@ -206,7 +239,7 @@ impl Cover {
                     .ok()
                     .flatten();
             if let Some(c) = weak.upgrade() {
-                if *c.url.borrow() == url {
+                if c.generation.get() == generation {
                     c.set(pixels.map(Pixels::image));
                 }
             }

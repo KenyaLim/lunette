@@ -12,7 +12,7 @@ pub const OPTIONS: [(&str, &str); 9] = [
     ("world", "Jam dunia & progres hari"),
     ("desktop_alerts", "Notifikasi desktop"),
 ];
-pub const REACTIONS: [(&str, &str); 10] = [
+pub const REACTIONS: [(&str, &str); 12] = [
     ("mascot", "Tampilkan maskot"),
     ("breath", "Bernapas"),
     ("blink", "Berkedip"),
@@ -23,6 +23,8 @@ pub const REACTIONS: [(&str, &str); 10] = [
     ("charge", "Mengisi daya"),
     ("sleep", "Tidur saat tidak aktif"),
     ("greet", "Salam pembuka"),
+    ("happy_task", "Tugas selesai"),
+    ("happy_focus", "Pomodoro selesai"),
 ];
 pub const WEIGHTS: [&str; 4] = ["Regular", "Medium", "SemiBold", "Bold"];
 pub const SIDES: [&str; 3] = ["Bawah", "Kiri", "Kanan"];
@@ -45,7 +47,7 @@ pub const COLORS: [(&str, &str); 4] = [
     ("accent", "#F4B8D7"),
     ("secondary", "#A9CBF9"),
 ];
-pub const NUM: [(&str, i32, i32, i32); 17] = [
+pub const NUM: [(&str, i32, i32, i32); 23] = [
     ("monitor", -1, -1, 63),
     ("offset_x", 0, -16000, 16000),
     ("offset_y", 8, -16000, 16000),
@@ -63,6 +65,12 @@ pub const NUM: [(&str, i32, i32, i32); 17] = [
     ("mascot_size", 46, 24, 96),
     ("mascot_speed", 100, 25, 200),
     ("sleep_seconds", 15, 5, 1800),
+    ("event_seconds", 5, 1, 60),
+    ("mascot_intensity", 100, 0, 120),
+    ("mascot_frequency", 5, 2, 30),
+    ("work_minutes", 25, 1, 720),
+    ("short_minutes", 5, 1, 720),
+    ("long_minutes", 15, 1, 720),
 ];
 
 #[derive(Clone)]
@@ -101,6 +109,9 @@ impl Config {
             }
         }
         for (k, list, d) in [
+            ("language", &["Indonesia", "English"][..], "Indonesia"),
+            ("profile", &crate::theme::PROFILES[..], "Balanced"),
+            ("theme_mode", &crate::theme::MODES[..], "Kustom"),
             ("font_weight", &WEIGHTS[..], WEIGHTS[3]),
             ("mascot_side", &SIDES[..], SIDES[0]),
             ("expression", &FACES[..], FACES[0]),
@@ -112,12 +123,23 @@ impl Config {
                 v[k] = json!(d);
             }
         }
+        for (key, default) in [("light_at", "07:00"), ("dark_at", "19:00")] {
+            if v[key].as_str().and_then(crate::theme::minute).is_none() {
+                v[key] = json!(default);
+            }
+        }
         if !v["font_family"].as_str().is_some_and(|s| {
             !s.trim().is_empty()
                 && s.len() <= 80
                 && s.chars().all(|c| c.is_alphanumeric() || " -_.".contains(c))
         }) {
             v["font_family"] = json!("Ubuntu Sans");
+        }
+        if !v["preferred_player"]
+            .as_str()
+            .is_some_and(|n| n.len() <= 255 && !n.contains('\0'))
+        {
+            v["preferred_player"] = json!("");
         }
         if !v["mascot_path"].as_str().is_some_and(|s| {
             s.is_empty() || (s.starts_with('/') && s.len() <= 4096 && !s.contains('\0'))
@@ -127,8 +149,18 @@ impl Config {
         if !v["transparency"].is_boolean() {
             v["transparency"] = json!(v["opacity"] != 100 || v["background_opacity"] != 100);
         }
+        for key in ["bow", "auto_focus", "resume_focus", "art_accent"] {
+            if !v[key].is_boolean() {
+                v[key] = json!(false);
+            }
+        }
         if !v["animations"].is_boolean() {
             v["animations"] = json!(true);
+        }
+        for (key, _, default) in crate::events::OPTIONS {
+            if !v[key].is_boolean() {
+                v[key] = json!(default);
+            }
         }
         for (key, _) in OPTIONS.into_iter().chain(REACTIONS) {
             if !v[key].is_boolean() {
@@ -208,10 +240,18 @@ impl Config {
         )
     }
     pub fn save(&self, dir: PathBuf) -> io::Result<()> {
-        fs::create_dir_all(&dir)?;
-        let tmp = dir.join(format!(".config-{}", std::process::id()));
-        fs::write(&tmp, serde_json::to_vec_pretty(&self.0)?)?;
-        fs::rename(tmp, dir.join("config.json"))
+        match fs::read(dir.join("config.json")) {
+            Ok(old) if !serde_json::from_slice::<Value>(&old).is_ok_and(|v| v.is_object()) => {
+                crate::storage::replace(
+                    &dir,
+                    &format!("config.corrupt-{}", gtk::glib::real_time()),
+                    &old,
+                )?;
+            }
+            Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
+            _ => {}
+        }
+        crate::storage::replace(&dir, "config.json", &serde_json::to_vec_pretty(&self.0)?)
     }
 }
 pub fn directory() -> PathBuf {
@@ -341,5 +381,60 @@ mod tests {
         let c = Config::parse(r#"{"position":"bottom-right","offset_y":-8,"offset_x":99}"#);
         assert_eq!(c.place((-1200, 28, 1200, 700), 300, 40), (-300, 680));
         assert_eq!(c.place((-1200, 28, 1200, 700), 1400, 800), (-1200, 28));
+    }
+}
+
+pub type Writer = crate::storage::Queue<(Config, Config)>;
+pub fn merge(latest: &mut Config, base: &Config, edited: &Config) {
+    for (k, v) in edited.0.as_object().into_iter().flatten() {
+        if base.0[k] != *v {
+            latest.0[k] = v.clone();
+        }
+    }
+}
+pub fn writer(dir: PathBuf, mut latest: Config) -> Writer {
+    Writer::new(move |(base, next)| {
+        let mut candidate = latest.clone();
+        merge(&mut candidate, base, next);
+        candidate.save(dir.clone())?;
+        latest = candidate;
+        Ok(())
+    })
+}
+#[test]
+fn overlapping_edits() {
+    let dir = std::env::temp_dir().join(format!("lunette-merge-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    fs::write(dir.join("config.json"), "{").unwrap();
+    let base = Config::parse(r#"{"extra":42}"#);
+    let w = writer(dir.clone(), base.clone());
+    let mut position = base.clone();
+    position.set_position(1, 44, 33);
+    let mut theme = base.clone();
+    theme.0["height"] = json!(52);
+    drop(w.submit((base.clone(), position)));
+    drop(w.submit((base, theme)));
+    drop(w);
+    let c = Config::load(&fs::read_to_string(dir.join("config.json")).unwrap());
+    assert_eq!((c.n("offset_x"), c.n("height"), c.n("extra")), (44, 52, 42));
+    assert_eq!(fs::read_dir(&dir).unwrap().count(), 2);
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn logical_work_areas() {
+    for (width, height) in [(1366, 768), (1920, 1080), (2560, 1440)] {
+        for scale in [1, 2] {
+            let (w, h) = (width / scale, height / scale - 30);
+            for left in [0, -w] {
+                for position in POS {
+                    let c = Config::parse(
+                        &json!({"position":position,"offset_x":16000,"offset_y":16000}).to_string(),
+                    );
+                    let (x, y) = c.place((left, 30, w, h), 340, 260);
+                    assert!(x >= left && x + 340 <= left + w && y >= 30 && y + 260 <= h + 30);
+                }
+            }
+        }
     }
 }

@@ -5,6 +5,7 @@ use std::f64::consts::{PI, TAU};
 #[derive(Debug, PartialEq, Clone, Copy)]
 pub enum State {
     Greeting,
+    Celebrate,
     Idle,
     Hover,
     Jump,
@@ -25,12 +26,15 @@ pub struct Inputs {
     pub inactive: f64,
     pub jump_age: Option<f64>,
     pub startup: bool,
+    pub celebration: Option<f64>,
 }
 impl Inputs {
     pub fn state(&self, c: &Config, t: f64) -> State {
         let on = |k: &str| c.0[k] == true;
         if on("jump") && self.jump_age.is_some_and(|a| a < 0.58) {
             State::Jump
+        } else if self.celebration.is_some_and(|t| t < 1.2) {
+            State::Celebrate
         } else if on("hover")
             && self.hover
             && (self.music || !on("sleep") || self.inactive < c.n("sleep_seconds") as f64)
@@ -60,6 +64,15 @@ impl Inputs {
         let mut happy = false;
         let mut sleepy = false;
         match state {
+            State::Celebrate => {
+                let x = self.celebration.unwrap_or_default() / 1.2;
+                let pulse = (TAU * x).sin().abs();
+                p.wave = pulse * 1.8;
+                p.rise = pulse * 10.;
+                p.lean = (TAU * x).sin() * 0.1;
+                happy = true;
+                delay = 30;
+            }
             State::Greeting => {
                 let env = (PI * t / 1.45).sin();
                 p.wave = env * (1.9 + 0.6 * (t * 16.).sin());
@@ -87,7 +100,7 @@ impl Inputs {
             }
             State::Charging => {
                 happy = true;
-                p.ears = 0.1;
+                p.ears = 0.1 + 0.08 * (t * 2.).sin();
             }
             State::Low => {
                 sleepy = true;
@@ -124,11 +137,18 @@ impl Inputs {
             _ if happy => p.smile = 1.,
             _ => {}
         }
-        let phase = t % 4.8;
-        if moving && c.0["blink"] == true && p.smile == 0. && p.eyes == 0. && phase > 4.48 {
-            p.eyes = ((phase - 4.48) * PI / 0.32).sin();
+        let period = c.n("mascot_frequency") as f64;
+        let phase = t % period - period + 0.32;
+        if moving && c.0["blink"] == true && p.smile == 0. && p.eyes == 0. && phase > 0. {
+            p.eyes = (phase * PI / 0.32).sin();
             delay = 26;
         }
+        let intensity = c.n("mascot_intensity") as f64 / 100.;
+        p.lean *= intensity;
+        p.wave *= intensity;
+        p.rise *= intensity;
+        p.stretch *= intensity;
+        p.ears *= intensity;
         if !moving {
             p.rise = 0.;
             p.stretch = 0.;

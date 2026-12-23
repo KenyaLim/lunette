@@ -22,6 +22,22 @@ Lunette v0.5 ditulis dalam Rust dengan GTK 3. Target yang sudah diuji adalah **L
 
 Bilah ringkas memakai tinggi bawaan 30 px. Sembilan batang spektrum menonjolkan bass di kiri dan rentang vokal di tengah hingga kanan. Instrumen pada frekuensi yang sama ikut terlihat. Mimi berukuran 46 px dan melompat lebih tinggi mengikuti bass saat spektrum aktif. Pengaturan tersimpan tetap berlaku.
 
+## Perubahan dalam pengujian
+
+Cabang kerja ini masih memakai nomor 0.5.0. Gambar di atas berasal dari versi sebelumnya. Lihat [catatan perubahan](CHANGELOG.md) dan [hasil pengujian](docs/development.md).
+
+- Pilih pemutar di kartu musik. Otomatis mengutamakan pemutar aktif. Pilihan manual disimpan dengan nama D-Bus. Bila pemutarnya hilang, Lunette memakai pemutar lain yang tersedia. Posisi, durasi, geser lagu, volume, acak, dan ulang mengikuti kemampuan yang dilaporkan pemutar.
+- Di **Tugas**, gunakan tombol edit untuk mengganti nama, menandai penting, mengubah jadwal, atau menunda 5, 10, 15, atau 30 menit. Masukkan waktu lokal seperti `2027-01-15 09:00`, `14:30` atau `+10`. Interval ulang 0 berarti sekali. Tombol urungkan memulihkan penghapusan terakhir selama aplikasi berjalan.
+- Di **Catatan**, pilih nomor catatan, tekan + untuk menambah, atau cari teks di catatan aktif. Urungkan dan ulangi berlaku sampai pindah catatan. Jika penyimpanan terakhir gagal saat keluar, periksa ruang disk dan izin folder, lalu pilih **Coba lagi**. Memilih **Keluar tanpa menyimpan** membuang perubahan yang masih tertunda.
+- **Fokus** mendukung jeda panjang setiap empat Pomodoro saat kelanjutan otomatis aktif. Arahkan kursor ke statistik untuk melihat riwayat. Durasi tidak menghitung waktu laptop ditangguhkan di Linux. Jika pemulihan sesi aktif, Lunette menyimpan progres saat mulai, jeda, keluar, dan tiap menit saat berjalan. Sesi dibuka dalam keadaan dijeda. Jika aplikasi terhenti mendadak, progres sejak penyimpanan terakhir bisa hilang.
+- Di **Preferensi**, coba preset warna di pratinjau, mode sistem atau jadwal, profil kinerja, dan reaksi Mimi. Mode Jangan Ganggu menahan pemberitahuan. Notifikasi kesalahan simpan tetap tampil. Pemantauan volume, senyap, dan headphone bersifat opsional dan memakai `pactl`. Pilihan English masih sebagian dan berlaku setelah aplikasi dibuka ulang.
+
+### Data dan pemulihan
+
+Tutup Lunette dan salin direktori `$XDG_CONFIG_HOME/lunette/` (bawaan `~/.config/lunette/`) sebelum mencoba build ini. File planner lama dibaca langsung. Saat disimpan, format baru tetap memuat `note` dan `tasks`. Versi lama dapat membuang data tambahan saat menyimpan. Pulihkan salinan lama sebelum menurunkan versi.
+
+Jika planner tidak bisa dibaca, editor terkunci. Tutup aplikasi, simpan salinan direktori, lalu jalankan `./target/release/lunette --restore-planner`. Perintah memeriksa `planner.bak` dan menyimpan file lama sebagai `planner.before-*` sebelum pemulihan. Cadangan ada di perangkat yang sama. Jangan bagikan atau masukkan file tersebut ke Git.
+
 ## Kenalan dengan Mimi
 
 Mimi hanya muncul saat kursor berada di Lunette. Posisi bawaannya di bawah tengah panel. Klik kelinci untuk membuatnya melompat. Arahkan kursor ke Mimi untuk menggerakkan telinganya. Saat musik diputar, Mimi ikut bergoyang. Wajahnya berubah ketika baterai lemah atau sedang diisi. Setelah 15 detik tanpa interaksi dengan Mimi, ia tidur jika musik berhenti.
@@ -88,6 +104,10 @@ pilih **Lunette** yang sudah dipasang melalui langkah sebelumnya.
 
 Pilih jeda sekitar tiga detik jika tersedia. Cukup buat satu entri.
 
+Alternatifnya, setelah menutup aplikasi, jalankan `~/.local/share/lunette/lunette --autostart on` atau `--autostart off`. Gunakan jalur instalasi yang sebenarnya jika variabel XDG diubah.
+
+Untuk pintasan global, tambahkan perintah khusus lewat pengaturan Keyboard Cinnamon. Pakai jalur absolut binary dengan argumen `--island`, `--play-pause`, atau `--preferences`. Lunette harus sudah berjalan. Aplikasi tidak menetapkan kombinasi tombol.
+
 ### 5. Seret atau pasang di panel Cinnamon
 
 **Mode mengambang** — Cari **enam titik biru di kiri bilah**. Saat kursor berubah menjadi tangan, tahan tombol kiri, seret, lalu lepas. Judul lagu atau jam juga bisa diseret. Lunette menyimpan monitor dan posisi di `config.json`. Klik ikon rumah di bagian bawah dashboard untuk kembali ke tengah atas monitor utama, 8 px dari tepi area kerja. Pengaturan lain tetap tersimpan.
@@ -122,7 +142,7 @@ Buka **Preferensi → Widget → Musik**, lalu putar lagu di pemutar yang menduk
 | Sampul album | Menampilkan gambar kecil di panel ringkas dan sampul lebih besar di tab Utama. |
 | Sampul daring (HTTPS) | Mengizinkan unduhan dari layanan gambar yang didukung. Matikan untuk memakai gambar lokal saja. |
 | Spektrum audio | Menampilkan 32 pita frekuensi yang mengikuti suara keluaran komputer. |
-| Spektrum saat ringkas | Menampilkan lima pita pada bilah mengambang atau tujuh di applet Cinnamon. Matikan agar pemantauan audio berhenti saat panel ditutup. |
+| Spektrum saat ringkas | Menampilkan sembilan pita pada bilah mengambang atau tujuh di applet Cinnamon. Matikan agar pemantauan audio berhenti saat panel ditutup. |
 
 **Sampul** berasal dari metadata `mpris:artUrl`. Lunette mendukung PNG dan JPEG hingga 5 MiB, dari file lokal atau host HTTPS terpilih seperti `i.scdn.co` dan `i.ytimg.com`. Gambar diproses di memori. Jika gambar tidak tersedia, Lunette menampilkan ikon piringan. Mengaktifkan sampul daring membuat permintaan langsung ke penyedia gambar.
 

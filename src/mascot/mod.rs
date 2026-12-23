@@ -22,6 +22,7 @@ pub struct Mascot {
     active: Cell<Instant>,
     last: Cell<Instant>,
     jump: Cell<Option<Instant>>,
+    cheer: Cell<Option<Instant>>,
     frame: Cell<Option<glib::SourceId>>,
     power: Cell<Option<glib::SourceId>>,
 }
@@ -54,6 +55,7 @@ impl Mascot {
         button.add(&area);
         let now = Instant::now();
         let m = Rc::new(Self {
+            cheer: Cell::default(),
             button,
             area,
             config: c.clone(),
@@ -79,6 +81,9 @@ impl Mascot {
                 let pose = m.pose.get();
                 rig::shadow(ctx, pose.rise);
                 m.renderer.borrow().paint(ctx, pose);
+                if m.config.0["bow"] == true && m.config.s("mascot_skin") == "Mimi" {
+                    rig::bow(ctx);
+                }
                 let _ = ctx.restore();
             }
             glib::Propagation::Proceed
@@ -168,6 +173,12 @@ impl Mascot {
         self.active.set(Instant::now());
         self.animate();
     }
+    pub fn celebrate(self: &Rc<Self>, key: &str) {
+        if self.config.0[key] == true && self.area.is_mapped() && self.config.duration(350) > 0 {
+            self.cheer.set(Some(Instant::now()));
+            self.activity();
+        }
+    }
     pub fn bass(&self, level: f64) {
         self.inputs.borrow_mut().bass = level;
     }
@@ -217,6 +228,7 @@ impl Mascot {
         let moving = self.config.duration(350) > 0;
         let mut inputs = self.inputs.borrow_mut();
         inputs.inactive = self.active.get().elapsed().as_secs_f64();
+        inputs.celebration = self.cheer.get().map(|t| t.elapsed().as_secs_f64() * speed);
         inputs.jump_age = self.jump.get().map(|t| t.elapsed().as_secs_f64() * speed);
         let t = self
             .started
@@ -273,6 +285,11 @@ impl Mascot {
                 .saturating_sub(self.active.get().elapsed().as_millis() as u64)
                 .max(1);
         }
+        ms = match self.config.s("profile") {
+            "Power Saver" => ms.max(85),
+            "Smooth" if ms <= 50 => ms.min(20),
+            _ => ms,
+        };
         self.frame.set(Some(glib::timeout_add_local_once(
             Duration::from_millis(ms),
             move || {

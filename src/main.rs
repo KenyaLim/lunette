@@ -1,8 +1,10 @@
 mod art;
 mod calendar;
 mod config;
+mod events;
 mod focus;
 mod hover;
+mod i18n;
 mod icons;
 mod mascot;
 mod media;
@@ -10,10 +12,13 @@ mod metrics;
 mod panel;
 mod placement;
 mod planner;
+mod platform;
 mod preferences;
 mod reminders;
 mod spectrum;
+mod storage;
 mod style;
+mod theme;
 mod widgets;
 
 use config::Config;
@@ -28,13 +33,17 @@ use widgets::{button, Tiles};
 
 struct App {
     drag: placement::Drag,
+    #[cfg(test)]
     dir: std::path::PathBuf,
+    writer: Rc<config::Writer>,
     docked: Cell<bool>,
     grip: RefCell<Option<gtk::EventBox>>,
     bands: gtk::gio::SimpleAction,
     panel_visible: Cell<bool>,
     meter: RefCell<Option<std::rc::Weak<spectrum::Meter>>>,
     anchor: Cell<Option<(i32, i32)>>,
+    play: RefCell<glib::WeakRef<gtk::Button>>,
+    music: RefCell<std::rc::Weak<media::Music>>,
     track: gtk::gio::SimpleAction,
     lease: RefCell<Option<gtk::gio::SimpleAction>>,
     hover: Rc<hover::Hover>,
@@ -43,6 +52,7 @@ struct App {
     settings: RefCell<Config>,
     expanded: Cell<bool>,
     provider: gtk::CssProvider,
+    theme_timer: Cell<Option<glib::SourceId>>,
     clock: RefCell<Option<glib::SourceId>>,
     timers: RefCell<Vec<glib::SourceId>>,
 }
@@ -128,19 +138,40 @@ impl App {
                 ));
         }
         if let Some(agenda) = tiles.agenda.clone() {
-            agenda.on_open();
+            agenda.check(60);
+            let interval = c.n("calendar_minutes") as i64 * 60;
             self.timers
                 .borrow_mut()
-                .push(glib::timeout_add_seconds_local(
-                    c.n("calendar_minutes") as u32 * 60,
-                    move || {
-                        agenda.refresh();
-                        glib::ControlFlow::Continue
-                    },
-                ));
+                .push(glib::timeout_add_seconds_local(30, move || {
+                    agenda.check(interval);
+                    glib::ControlFlow::Continue
+                }));
         }
     }
 
+    fn preferences(self: &Rc<Self>) {
+        let weak = Rc::downgrade(self);
+        let base = self.settings.borrow().clone();
+        preferences::open(
+            &self.window,
+            base.clone(),
+            self.writer.clone(),
+            move |next| {
+                if let Some(app) = weak.upgrade() {
+                    config::merge(&mut app.settings.borrow_mut(), &base, &next);
+                    app.build();
+                }
+            },
+        );
+    }
+    fn restyle(&self) {
+        let mut c = self.settings.borrow().clone();
+        theme::resolve(&mut c);
+        if gtk::Settings::default().is_some_and(|s| !s.is_gtk_enable_animations()) {
+            c.0["animations"] = false.into();
+        }
+        let _ = self.provider.load_from_data(style::css(&c).as_bytes());
+    }
     fn build(self: &Rc<Self>) {
         if let Some(id) = self.clock.take() {
             id.remove();
@@ -149,12 +180,38 @@ impl App {
         if gtk::Settings::default().is_some_and(|s| !s.is_gtk_enable_animations()) {
             effective.0["animations"] = false.into();
         }
+        if let Some(id) = self.theme_timer.take() {
+            id.remove();
+        }
+        theme::resolve(&mut effective);
+        if effective.s("theme_mode") == "Jadwal" {
+            let weak = Rc::downgrade(self);
+            let mut last = effective.s("background").to_string();
+            self.theme_timer
+                .set(Some(glib::timeout_add_seconds_local(30, move || {
+                    let Some(a) = weak.upgrade() else {
+                        return glib::ControlFlow::Break;
+                    };
+                    let mut c = a.settings.borrow().clone();
+                    theme::resolve(&mut c);
+                    if c.s("background") != last {
+                        last = c.s("background").into();
+                        a.restyle();
+                    }
+                    glib::ControlFlow::Continue
+                })));
+        }
+        if effective.s("profile") == "Power Saver" {
+            effective.0["breath"] = false.into();
+            effective.0["blink"] = false.into();
+            effective.0["refresh"] = effective.n("refresh").max(10).into();
+        }
         let c = &effective;
         let expanded = self.expanded.get();
         let window = &self.window;
-        self.provider
-            .load_from_data(style::css(&c).as_bytes())
-            .expect("built-in CSS");
+        if let Err(e) = self.provider.load_from_data(style::css(c).as_bytes()) {
+            eprintln!("CSS: {e}");
+        }
         window.set_keep_above(c.0["always_on_top"] == true);
         window.set_opacity(c.opacities().1);
         self.planner.detach();
@@ -274,7 +331,17 @@ impl App {
         self.sync_panel_meter();
         self.track.set_state(&"".to_variant());
         if let Some(m) = &tiles.music {
+            self.music.replace(Rc::downgrade(m));
+            self.play.replace(m.play.downgrade());
             m.panel.replace(Some(self.track.clone()));
+            let weak = Rc::downgrade(self);
+            m.bind_transport(move |name| {
+                if let Some(a) = weak.upgrade() {
+                    let mut next = a.settings.borrow().clone();
+                    next.0["preferred_player"] = name.into();
+                    a.persist(next);
+                }
+            });
         }
         let compact = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         let details = gtk::Box::new(gtk::Orientation::Horizontal, 5);
@@ -296,6 +363,11 @@ impl App {
         pages.add_named(&details, "details");
         pages.show_all();
         header.add(&pages);
+        self.planner.alerts.pages.replace(pages.downgrade());
+        self.planner
+            .alerts
+            .mascot
+            .replace(tiles.mascot.as_ref().map(Rc::downgrade).unwrap_or_default());
         self.planner.mount(&header, &body, &home, &c);
         // Give the panel room horizontally before the contents unfold.
         // On collapse, tuck the contents away first.
@@ -308,9 +380,9 @@ impl App {
         let arrow_button = arrow.clone();
         let reveal = move |open: bool| {
             let (icon, hint) = if open {
-                ("pan-up-symbolic", "Tutup panel")
+                ("pan-up-symbolic", crate::i18n::tr("Tutup panel"))
             } else {
-                ("pan-down-symbolic", "Buka panel")
+                ("pan-down-symbolic", crate::i18n::tr("Buka panel"))
             };
             chevron.set_from_icon_name(Some(icon), gtk::IconSize::Menu);
             arrow_button.set_tooltip_text(Some(hint));
@@ -356,16 +428,10 @@ impl App {
         let weak = Rc::downgrade(self);
         footer.add(&button(
             "preferences-system-symbolic",
-            "Preferensi",
+            crate::i18n::tr("Preferensi"),
             move || {
                 if let Some(app) = weak.upgrade() {
-                    let weak = weak.clone();
-                    preferences::open(&app.window, app.settings.borrow().clone(), move |next| {
-                        if let Some(app) = weak.upgrade() {
-                            app.settings.replace(next);
-                            app.build();
-                        }
-                    });
+                    app.preferences();
                 }
             },
         ));
@@ -383,7 +449,7 @@ impl App {
         footer.add(&reset);
         footer.add(&button(
             "application-exit-symbolic",
-            "Keluar",
+            crate::i18n::tr("Keluar"),
             gtk::main_quit,
         ));
         body.add(&footer);
@@ -393,11 +459,15 @@ impl App {
         }
         self.set_live(&tiles, expanded);
         let weak = Rc::downgrade(self);
+        self.hover
+            .fullscreen_guard
+            .set(c.0["fullscreen_guard"] == true);
         self.hover.bind(expanded, move |open, inside| {
             if let Some(app) = weak.upgrade() {
                 if app.docked.get() && !open {
                     app.window.hide();
                 }
+                app.planner.alerts.compact.set(!open);
                 let show = inside && tiles.mascot.is_some();
                 buddy.set_reveal_child(show);
                 side.set_reveal_child(show);
@@ -427,13 +497,87 @@ impl App {
 }
 
 fn main() {
+    let mut args = std::env::args_os().skip(1);
+    let command = args.next();
+    let action = command.as_ref().and_then(|s| s.to_str()).unwrap_or("");
+    if let Some(name) = action
+        .strip_prefix("--")
+        .filter(|name| platform::ACTIONS.contains(name))
+    {
+        if let Err(e) = platform::remote(name) {
+            eprintln!("{e}");
+            std::process::exit(1);
+        }
+        return;
+    }
     let dir = config::directory();
+    if let Err(e) = fs::create_dir_all(&dir) {
+        eprintln!("{e}");
+        return;
+    }
+    let Ok(lock) = fs::File::open(&dir) else {
+        eprintln!("Direktori Lunette tidak tersedia");
+        return;
+    };
+    if let Err(e) = lock.try_lock() {
+        eprintln!("Lunette sudah aktif atau direktori terkunci: {e}");
+        std::process::exit(1);
+    }
+    if command.is_some() {
+        if let Err(e) = platform::local(&dir, action, args.next().as_deref()) {
+            eprintln!("{e}");
+            std::process::exit(1);
+        }
+        return;
+    }
     let settings = Config::load(&fs::read_to_string(dir.join("config.json")).unwrap_or_default());
     let custom = fs::read(dir.join("custom.css")).ok();
     let app = start(settings, custom);
     app.connect_panel();
     gtk::main();
-    app.planner.flush();
+    app.hover.cancel();
+    if let Some(id) = app.clock.take() {
+        id.remove();
+    }
+    for id in app.timers.borrow_mut().drain(..) {
+        id.remove();
+    }
+    if let Some(m) = app.music.borrow().upgrade() {
+        m.disconnected();
+    }
+    app.hover.clear();
+    app.planner.alerts.stop();
+    let mut planner_ok = app.planner.flush();
+    let mut settings_ok = app.writer.drain();
+    while !planner_ok || !settings_ok {
+        use i18n::tr;
+        let files = match (planner_ok, settings_ok) {
+            (true, _) => "config.json",
+            (_, true) => "planner.json",
+            _ => "config.json, planner.json",
+        };
+        let dialog = gtk::MessageDialog::new(
+            None::<&gtk::Window>,
+            gtk::DialogFlags::MODAL,
+            gtk::MessageType::Error,
+            gtk::ButtonsType::None,
+            tr("Gagal menyimpan"),
+        );
+        dialog.set_secondary_text(Some(&format!(
+            "{files}\n{}",
+            tr("Periksa ruang disk dan izin tulis sebelum mencoba lagi.")
+        )));
+        dialog.add_button(tr("Keluar tanpa menyimpan"), gtk::ResponseType::Reject);
+        dialog.add_button(tr("Coba lagi"), gtk::ResponseType::Accept);
+        dialog.set_default_response(gtk::ResponseType::Accept);
+        let response = dialog.run();
+        dialog.close();
+        if response == gtk::ResponseType::Reject {
+            std::process::exit(1);
+        }
+        planner_ok = app.planner.retry_failed();
+        settings_ok = app.writer.retry_failed();
+    }
 }
 
 fn start(settings: Config, custom: Option<Vec<u8>>) -> Rc<App> {
@@ -441,6 +585,7 @@ fn start(settings: Config, custom: Option<Vec<u8>>) -> Rc<App> {
         eprintln!("Display GTK tidak tersedia. Jalankan dari sesi desktop X11.");
         std::process::exit(1);
     }
+    i18n::set(settings.s("language"));
     let window = gtk::Window::new(gtk::WindowType::Toplevel);
     window.set_title("Lunette");
     window.set_decorated(false);
@@ -469,6 +614,8 @@ fn start(settings: Config, custom: Option<Vec<u8>>) -> Rc<App> {
     #[cfg(test)]
     let dir = std::env::temp_dir().join(format!("lunette-smoke-{}", std::process::id()));
     let app = Rc::new(App {
+        writer: Rc::new(config::writer(dir.clone(), settings.clone())),
+        #[cfg(test)]
         dir: dir.clone(),
         drag: Default::default(),
         docked: Cell::default(),
@@ -477,6 +624,8 @@ fn start(settings: Config, custom: Option<Vec<u8>>) -> Rc<App> {
         panel_visible: Cell::default(),
         bands: gtk::gio::SimpleAction::new_stateful("bands", None, &Vec::<u8>::new().to_variant()),
         anchor: Cell::default(),
+        play: Default::default(),
+        music: Default::default(),
         track: gtk::gio::SimpleAction::new_stateful("track", None, &"".to_variant()),
         lease: RefCell::default(),
         hover: Rc::default(),
@@ -485,9 +634,35 @@ fn start(settings: Config, custom: Option<Vec<u8>>) -> Rc<App> {
         settings: RefCell::new(settings),
         expanded: Cell::new(false),
         provider,
+        theme_timer: Cell::default(),
         clock: RefCell::default(),
         timers: RefCell::default(),
     });
+    let weak = Rc::downgrade(&app);
+    let last = RefCell::new(String::new());
+    app.track.connect_state_notify(move |action| {
+        let title = action
+            .state()
+            .and_then(|v| v.get::<String>())
+            .unwrap_or_default();
+        if !title.is_empty() && last.replace(title.clone()) != title {
+            if let Some(a) = weak.upgrade() {
+                a.planner.alerts.show("event_track", &title);
+            }
+        }
+    });
+    if let Some(settings) = gtk::Settings::default() {
+        for prop in ["gtk-theme-name", "gtk-application-prefer-dark-theme"] {
+            let weak = Rc::downgrade(&app);
+            settings.connect_notify_local(Some(prop), move |_, _| {
+                if let Some(a) = weak.upgrade() {
+                    if a.settings.borrow().s("theme_mode") == "Sistem" {
+                        a.restyle();
+                    }
+                }
+            });
+        }
+    }
     app.hover.watch(&app.window);
     app.window.connect_destroy(|_| gtk::main_quit());
     let weak = Rc::downgrade(&app);

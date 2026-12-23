@@ -1,4 +1,5 @@
 //! One session-bus listener per panel. No idle player polling.
+mod transport;
 use glib::{ToVariant, Variant};
 use gtk::{gio, glib, prelude::*};
 use std::{
@@ -20,21 +21,25 @@ struct Track {
     artist: String,
     playing: bool,
     art: String,
+    props: Props,
+    meta: Props,
 }
 fn parse(player: String, p: Props) -> Option<Track> {
     let state = p.get("PlaybackStatus")?.str()?;
     if !matches!(state, "Playing" | "Paused") {
         return None;
     }
-    let meta = p.get("Metadata")?.get::<Props>()?;
+    let meta = p
+        .get("Metadata")
+        .and_then(Variant::get::<Props>)
+        .unwrap_or_default();
     let title = meta
-        .get("xesam:title")?
-        .str()?
-        .trim()
+        .get("xesam:title")
+        .and_then(Variant::str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| player.trim_start_matches(PREFIX))
         .replace(['\n', '\r'], " ");
-    if title.is_empty() {
-        return None;
-    }
     let artist = meta
         .get("xesam:artist")
         .and_then(Variant::get::<Vec<String>>)
@@ -50,6 +55,8 @@ fn parse(player: String, p: Props) -> Option<Track> {
             .and_then(Variant::str)
             .unwrap_or_default()
             .to_owned(),
+        meta,
+        props: p,
     })
 }
 async fn call(
@@ -77,26 +84,41 @@ async fn call(
     .await
     .ok()
 }
-async fn current(bus: &gio::DBusConnection) -> Option<Track> {
-    let (names,) = call(bus, BUS, BUS, "ListNames", None)
-        .await?
-        .get::<(Vec<String>,)>()?;
-    let mut paused = None;
-    for name in names.into_iter().filter(|n| n.starts_with(PREFIX)) {
-        let Some((p,)) = call(bus, &name, PROPS, "GetAll", Some(&(PLAYER,).to_variant()))
-            .await
-            .and_then(|v| v.get::<(Props,)>())
-        else {
-            continue;
-        };
-        if let Some(t) = parse(name, p) {
-            if t.playing {
-                return Some(t);
-            }
-            paused = Some(t);
-        }
-    }
-    paused
+async fn players(bus: &gio::DBusConnection) -> Vec<Track> {
+    let Some((names,)) = call(bus, BUS, BUS, "ListNames", None)
+        .await
+        .and_then(|v| v.get::<(Vec<String>,)>())
+    else {
+        return vec![];
+    };
+    let requests = names
+        .into_iter()
+        .filter(|n| n.starts_with(PREFIX))
+        .map(|name| async move {
+            let (p,) = call(bus, &name, PROPS, "GetAll", Some(&(PLAYER,).to_variant()))
+                .await?
+                .get::<(Props,)>()?;
+            parse(name, p)
+        });
+    let mut tracks: Vec<_> = futures_util::future::join_all(requests)
+        .await
+        .into_iter()
+        .flatten()
+        .collect();
+    tracks.sort_by(|a, b| a.player.cmp(&b.player));
+    tracks
+}
+fn select(tracks: &[Track], preferred: &str, active: &str) -> Option<usize> {
+    tracks
+        .iter()
+        .enumerate()
+        .min_by_key(|(_, t)| (t.player != preferred, !t.playing, t.player != active))
+        .map(|(i, _)| i)
+}
+fn allowed(t: &Track, cap: &str) -> bool {
+    ["CanControl", cap]
+        .iter()
+        .all(|k| t.props.get(*k).and_then(Variant::get::<bool>) == Some(true))
 }
 pub struct Music {
     pub panel: RefCell<Option<gio::SimpleAction>>,
@@ -110,8 +132,11 @@ pub struct Music {
     pub card: gtk::Box,
     title: gtk::Label,
     artist: gtk::Label,
-    play: gtk::Button,
+    pub play: gtk::Button,
+    transport: transport::Transport,
     active: RefCell<String>,
+    previous: gtk::Button,
+    next: gtk::Button,
     busy: Cell<bool>,
     dirty: Cell<bool>,
     signals: RefCell<Option<(gio::DBusConnection, Vec<gio::SignalSubscriptionId>)>>,
@@ -140,8 +165,12 @@ impl Music {
     ) -> Rc<Self> {
         let chars = c.n("track_chars");
         let ms = c.duration(350);
-        let cover =
-            (c.0["album_art"] == true).then(|| crate::art::Cover::new(c.0["online_art"] == true));
+        let cover = (c.0["album_art"] == true).then(|| {
+            crate::art::Cover::new(
+                c.0["online_art"] == true,
+                c.0["art_accent"] == true && c.s("profile") != "Power Saver",
+            )
+        });
         let meter =
             (c.0["visualizer"] == true).then(|| crate::spectrum::Meter::new(c, mascot.clone()));
         let compact = gtk::Box::new(gtk::Orientation::Horizontal, 4);
@@ -184,7 +213,11 @@ impl Music {
         text.set_valign(gtk::Align::Center);
         top.pack_start(&text, true, true, 3);
         let play = gtk::Button::new();
+        if let Some(css) = cover.as_ref().and_then(|c| c.accent.as_ref()) {
+            play.style_context().add_provider(css, 600);
+        }
         let music = Rc::new(Self {
+            transport: transport::Transport::new(&card, c.s("preferred_player")),
             panel: RefCell::default(),
             mascot,
             summary,
@@ -198,19 +231,33 @@ impl Music {
             artist,
             play,
             active: RefCell::default(),
+            previous: gtk::Button::new(),
+            next: gtk::Button::new(),
             busy: Cell::default(),
             dirty: Cell::default(),
             signals: RefCell::default(),
         });
         for (method, icon, hint) in [
-            ("Previous", "media-skip-backward-symbolic", "Sebelumnya"),
-            ("PlayPause", "media-playback-start-symbolic", "Putar / jeda"),
-            ("Next", "media-skip-forward-symbolic", "Berikutnya"),
+            (
+                "Previous",
+                "media-skip-backward-symbolic",
+                crate::i18n::tr("Sebelumnya"),
+            ),
+            (
+                "PlayPause",
+                "media-playback-start-symbolic",
+                crate::i18n::tr("Putar / jeda"),
+            ),
+            (
+                "Next",
+                "media-skip-forward-symbolic",
+                crate::i18n::tr("Berikutnya"),
+            ),
         ] {
-            let b = if method == "PlayPause" {
-                music.play.clone()
-            } else {
-                gtk::Button::new()
+            let b = match method {
+                "Previous" => music.previous.clone(),
+                "Next" => music.next.clone(),
+                _ => music.play.clone(),
             };
             b.set_image(Some(&gtk::Image::from_icon_name(
                 Some(icon),
@@ -245,6 +292,7 @@ impl Music {
             let Ok(bus) = gio::bus_get_future(gio::BusType::Session).await else {
                 return;
             };
+            bus.set_exit_on_close(false);
             let Some(m) = weak.upgrade() else { return };
             let w = weak.clone();
             let props = bus.signal_subscribe(
@@ -256,15 +304,44 @@ impl Music {
                 gio::DBusSignalFlags::NONE,
                 move |_, _, _, _, _, args| {
                     if let Some(m) = w.upgrade() {
-                        if let Some(changes) =
-                            args.try_child_value(1).and_then(|v| v.get::<Props>())
-                        {
-                            if changes.contains_key("Metadata")
-                                || changes.contains_key("PlaybackStatus")
-                            {
-                                m.update()
-                            }
+                        let relevant = |key: &str| {
+                            matches!(
+                                key,
+                                "Metadata"
+                                    | "PlaybackStatus"
+                                    | "Rate"
+                                    | "Volume"
+                                    | "LoopStatus"
+                                    | "Shuffle"
+                            ) || key.starts_with("Can")
+                        };
+                        let changed = args
+                            .try_child_value(1)
+                            .and_then(|v| v.get::<Props>())
+                            .is_some_and(|p| p.keys().any(|key| relevant(key)));
+                        let invalid = args
+                            .try_child_value(2)
+                            .and_then(|v| v.get::<Vec<String>>())
+                            .is_some_and(|p| {
+                                p.iter().any(|key| relevant(key) || key == "Position")
+                            });
+                        if changed || invalid {
+                            m.update();
                         }
+                    }
+                },
+            );
+            let w = weak.clone();
+            let seeked = bus.signal_subscribe(
+                None,
+                Some(PLAYER),
+                Some("Seeked"),
+                Some(PATH),
+                None,
+                gio::DBusSignalFlags::NONE,
+                move |_, _, _, _, _, _| {
+                    if let Some(m) = w.upgrade() {
+                        m.update()
                     }
                 },
             );
@@ -287,32 +364,59 @@ impl Music {
                     }
                 },
             );
-            m.signals.replace(Some((bus, vec![props, owner])));
+            m.signals.replace(Some((bus, vec![props, owner, seeked])));
             m.update();
         });
         music
+    }
+    pub fn disconnected(self: &Rc<Self>) {
+        if let Some((bus, ids)) = self.signals.take() {
+            for id in ids {
+                bus.signal_unsubscribe(id);
+            }
+        }
+        self.transport.choices(&[]);
+        self.show(None);
     }
     fn update(self: &Rc<Self>) {
         if self.busy.replace(true) {
             self.dirty.set(true);
             return;
         }
-        let bus = self.signals.borrow().as_ref().unwrap().0.clone();
+        let Some(bus) = self.signals.borrow().as_ref().map(|s| s.0.clone()) else {
+            self.busy.set(false);
+            return;
+        };
         let weak = Rc::downgrade(self);
         glib::MainContext::default().spawn_local(async move {
-            let t = current(&bus).await;
+            let mut tracks = players(&bus).await;
             if let Some(m) = weak.upgrade() {
-                m.show(t);
                 m.busy.set(false);
+                if m.signals.borrow().is_none() {
+                    return;
+                }
                 if m.dirty.take() {
-                    m.update()
+                    m.update();
+                } else {
+                    m.transport.choices(&tracks);
+                    let index =
+                        select(&tracks, &m.transport.preferred.borrow(), &m.active.borrow());
+                    m.show(index.map(|i| tracks.swap_remove(i)));
                 }
             }
         });
     }
-    fn show(&self, t: Option<Track>) {
-        self.card.set_sensitive(t.is_some());
+    fn show(self: &Rc<Self>, t: Option<Track>) {
+        self.transport
+            .selector
+            .set_sensitive(t.is_some() || !self.transport.preferred.borrow().is_empty());
         let t = t.unwrap_or_default();
+        self.previous.set_sensitive(allowed(&t, "CanGoPrevious"));
+        self.next.set_sensitive(allowed(&t, "CanGoNext"));
+        self.play
+            .set_sensitive(allowed(&t, if t.playing { "CanPause" } else { "CanPlay" }));
+        self.transport.show(&t);
+        self.progress();
         self.active.replace(t.player);
         if let Some(m) = self.mascot.as_ref().and_then(|w| w.upgrade()) {
             m.playing(t.playing);
@@ -358,16 +462,16 @@ impl Music {
         }
         self.summary.set_reveal_child(t.playing);
         self.title.set_text(if t.title.is_empty() {
-            "Belum ada musik"
+            crate::i18n::tr("Belum ada musik")
         } else {
             &t.title
         });
         self.artist.set_text(if !t.artist.is_empty() {
             &t.artist
         } else if t.playing {
-            "Sedang diputar"
+            crate::i18n::tr("Sedang diputar")
         } else if !t.title.is_empty() {
-            "Dijeda"
+            crate::i18n::tr("Dijeda")
         } else {
             "Spotify  /  Browser"
         });
@@ -399,4 +503,26 @@ fn metadata() {
     assert_eq!(t.artist, "A, B");
     p.insert("PlaybackStatus".into(), "Stopped".to_variant());
     assert!(parse("demo".into(), p).is_none());
+}
+
+#[test]
+fn selection_and_missing_properties() {
+    let mut tracks = vec![
+        parse(
+            "one".into(),
+            Props::from([("PlaybackStatus".into(), "Paused".to_variant())]),
+        )
+        .unwrap(),
+        Track {
+            player: "two".into(),
+            playing: true,
+            ..Default::default()
+        },
+    ];
+    assert_eq!(tracks[0].title, "one");
+    assert!(!allowed(&tracks[0], "CanPlay"));
+    assert_eq!(select(&tracks, "", "one"), Some(1));
+    assert_eq!(select(&tracks, "one", "two"), Some(0));
+    tracks.remove(0);
+    assert_eq!(select(&tracks, "one", "one"), Some(0));
 }

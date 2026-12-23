@@ -393,6 +393,8 @@ checksum = "8cccbe505377e09edd634cc071be482879f2a2c6e8503a71693da34dba924308"
 name = "lunette"
 version = "0.5.0"
 dependencies = [
+ "futures-channel",
+ "futures-util",
  "gtk",
  "serde_json",
 ]

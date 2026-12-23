@@ -23,24 +23,27 @@ fn read() -> Value {
         .and_then(|o| serde_json::from_slice(&o.stdout).ok())
         .unwrap_or_default()
 }
-fn rows(data: &Value, day: i64) -> Vec<String> {
+fn rows(data: &Value, day: &str) -> Vec<String> {
     let mut rows = Vec::new();
     for item in data["events"].as_array().into_iter().flatten() {
-        if item[0].as_i64() == Some(day) {
+        if item[0].as_str() == Some(day) {
             if let (Some(hour), Some(title)) = (item[1].as_str(), item[2].as_str()) {
                 rows.push(format!("{hour}    {}", title.replace(['\r', '\n'], " ")));
             }
         }
     }
     if data["state"] == "error" || data.is_null() {
-        rows.push("Kalender tidak tersedia · Coba lagi".into());
+        rows.push(crate::i18n::tr("Kalender tidak tersedia · Coba lagi").into());
+    }
+    if data["state"] == "offline" {
+        rows.push("Luring · Data tersimpan".into());
     }
     if rows.is_empty() {
         rows.push(
             match data["state"].as_str() {
-                Some("offline") => "Hubungkan Google lewat Akun Daring",
-                Some("ready") => "Tidak ada acara",
-                _ => "Membaca kalender…",
+                Some("unlinked") => crate::i18n::tr("Hubungkan Google lewat Akun Daring"),
+                Some("ready") => crate::i18n::tr("Tidak ada acara"),
+                _ => crate::i18n::tr("Membaca kalender…"),
             }
             .into(),
         );
@@ -54,7 +57,9 @@ pub struct Agenda {
     selected: Cell<usize>,
     data: RefCell<Value>,
     busy: Cell<bool>,
-    last: Cell<Option<std::time::Instant>>,
+    last: Cell<Option<i64>>,
+    stamp: RefCell<String>,
+    retry: Cell<bool>,
 }
 impl Agenda {
     pub fn new() -> Rc<Self> {
@@ -99,6 +104,8 @@ impl Agenda {
             data: RefCell::new(serde_json::json!({})),
             busy: Cell::new(false),
             last: Cell::new(None),
+            stamp: RefCell::default(),
+            retry: Cell::default(),
         });
         for (i, b) in a.days.iter().enumerate() {
             let w = Rc::downgrade(&a);
@@ -111,11 +118,15 @@ impl Agenda {
         }
         let w = Rc::downgrade(&a);
         head.pack_end(
-            &crate::widgets::button("view-refresh-symbolic", "Muat ulang", move || {
-                if let Some(a) = w.upgrade() {
-                    a.refresh()
-                }
-            }),
+            &crate::widgets::button(
+                "view-refresh-symbolic",
+                crate::i18n::tr("Muat ulang"),
+                move || {
+                    if let Some(a) = w.upgrade() {
+                        a.refresh()
+                    }
+                },
+            ),
             false,
             false,
             0,
@@ -141,7 +152,13 @@ impl Agenda {
         for item in self.list.children() {
             self.list.remove(&item);
         }
-        for row in rows(&self.data.borrow(), self.selected.get() as i64) {
+        let Ok(date) = now
+            .add_days(self.selected.get() as i32)
+            .and_then(|d| d.format("%F"))
+        else {
+            return;
+        };
+        for row in rows(&self.data.borrow(), &date) {
             let l = gtk::Label::new(Some(&row));
             l.set_xalign(0.);
             l.set_ellipsize(gtk::pango::EllipsizeMode::End);
@@ -150,21 +167,39 @@ impl Agenda {
         }
         self.list.show_all();
     }
-    pub fn on_open(self: &Rc<Self>) {
-        if self.last.get().is_none_or(|t| t.elapsed().as_secs() >= 60) {
+    fn stamp() -> String {
+        glib::DateTime::now_local()
+            .and_then(|d| d.format("%F %z"))
+            .map(|s| s.to_string())
+            .unwrap_or_default()
+    }
+    pub fn check(self: &Rc<Self>, seconds: i64) {
+        let age = glib::real_time() - self.last.get().unwrap_or(0);
+        if !self.busy.get()
+            && (*self.stamp.borrow() != Self::stamp() || age < 0 || age >= seconds * 1_000_000)
+        {
             self.refresh();
         }
     }
     pub fn refresh(self: &Rc<Self>) {
         if self.busy.replace(true) {
+            self.retry.set(true);
             return;
         }
+        let stamp = Self::stamp();
+        self.data.replace(serde_json::json!({}));
+        self.render();
         let w = Rc::downgrade(self);
         glib::MainContext::default().spawn_local(async move {
             let data = gio::spawn_blocking(read).await.unwrap_or_default();
             if let Some(a) = w.upgrade() {
                 a.busy.set(false);
-                a.last.set(Some(std::time::Instant::now()));
+                if a.retry.take() || stamp != Self::stamp() {
+                    a.refresh();
+                    return;
+                }
+                a.last.set(Some(glib::real_time()));
+                a.stamp.replace(stamp);
                 a.data.replace(data);
                 a.render();
             }
@@ -172,10 +207,12 @@ impl Agenda {
     }
 }
 #[test]
-fn schedule() {
-    let data =
-        serde_json::json!({"state":"ready","events":[[1,"12:00","Rapat"],[0,"Seharian","Libur"]]});
-    assert_eq!(rows(&data, 1), ["12:00    Rapat"]);
-    assert_eq!(rows(&data, 2), ["Tidak ada acara"]);
-    assert_ne!(rows(&Value::Null, 2), rows(&data, 2));
+fn midnight_rollover() {
+    let data = serde_json::json!({"state":"ready","events":[["2026-01-02","12:00","Rapat"],["2026-01-01","Seharian","Libur"]]});
+    assert_eq!(rows(&data, "2026-01-02"), ["12:00    Rapat"]);
+    assert_eq!(
+        rows(&data, "2026-01-03"),
+        [crate::i18n::tr("Tidak ada acara")]
+    );
+    assert_ne!(rows(&Value::Null, "2026-01-02"), rows(&data, "2026-01-02"));
 }

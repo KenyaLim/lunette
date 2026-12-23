@@ -1,13 +1,10 @@
 //! Floating header drag in X11 root coordinates. Only persist a completed move.
 use super::*;
-use gtk::gio;
 
 #[derive(Default)]
 pub struct Drag {
     start: Cell<Option<(f64, f64, i32, i32)>>,
     moving: Cell<bool>,
-    saving: Cell<bool>,
-    pending: RefCell<Option<Config>>,
 }
 impl Drag {
     pub fn active(&self) -> bool {
@@ -142,28 +139,20 @@ impl App {
     pub fn update_position(self: &Rc<Self>, monitor: i32, x: i32, y: i32) {
         let mut c = self.settings.borrow().clone();
         c.set_position(monitor, x, y);
-        self.settings.replace(c.clone());
+        self.persist(c);
         let (w, h) = self.window.size();
         self.place(w, h);
-        self.drag.pending.replace(Some(c));
-        if self.drag.saving.replace(true) {
-            return;
-        }
-        let a = self.clone();
+    }
+    pub fn persist(self: &Rc<Self>, c: Config) {
+        let old = self.settings.replace(c.clone());
+        let receipt = self.writer.submit((old, c));
+        let weak = Rc::downgrade(self);
         glib::MainContext::default().spawn_local(async move {
-            loop {
-                let Some(next) = a.drag.pending.take() else {
-                    break;
-                };
-                let dir = a.dir.clone();
-                if !matches!(
-                    gio::spawn_blocking(move || next.save(dir)).await,
-                    Ok(Ok(()))
-                ) {
-                    eprintln!("Gagal menyimpan posisi Lunette");
+            if !matches!(receipt.await, Ok(Ok(()))) {
+                if let Some(a) = weak.upgrade() {
+                    a.planner.error("Gagal menyimpan pengaturan");
                 }
             }
-            a.drag.saving.set(false);
         });
     }
 }
