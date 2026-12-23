@@ -58,17 +58,34 @@ cargo build --release --locked
 
 Kalau sudah punya folder proyek, langsung masuk ke folder itu dan jalankan dua perintah terakhir. Build pertama perlu internet untuk mengambil dependensi. Setelah itu, `./run.sh` memakai binary yang sudah ada. Jangan jalankan Lunette dengan sudo.
 
-### 3. Buka otomatis setelah login
+### 3. Pasang ke menu aplikasi (sekali saja)
 
-Di Cinnamon, buka **Startup Applications → + → Custom command**. Beri nama **Lunette**. Salin hasil perintah berikut dari folder proyek ke kolom perintah. Gunakan tanda kutip jika path mengandung spasi.
+Setelah build, jalankan dari folder proyek tanpa sudo:
 
 ```bash
-realpath ./run.sh
+python3 install.py
 ```
 
-Pilih jeda sekitar tiga detik. Cukup buat satu entri. Jika folder dipindahkan, sesuaikan path di Startup Applications.
+Buka menu aplikasi Cinnamon, cari **Lunette**, lalu klik ikonnya. Untuk akses
+satu klik, klik kanan Lunette di menu dan pilih **Add to panel / Tambahkan ke
+panel**. Setelah itu tidak perlu terminal atau `run.sh` lagi.
 
-### 4. Seret atau pasang di panel Cinnamon
+Installer menyalin binary dan ikon Mimi ke `$XDG_DATA_HOME/lunette/` (default
+`~/.local/share/lunette/`) dan launcher ke `applications/lunette.desktop` di
+direktori data yang sama. Folder proyek boleh dipindahkan; pengaturan dan
+catatan tetap di direktori konfigurasi semula. Tidak mengubah panel atau
+autostart secara otomatis. Python 3 hanya diperlukan saat instalasi.
+Untuk memperbarui versi terpasang, build ulang lalu jalankan installer lagi.
+Tutup dan buka kembali Lunette untuk memakai versi baru.
+
+### 4. Buka otomatis setelah login
+
+Di Cinnamon, buka **Startup Applications → + → Choose application**, lalu
+pilih **Lunette** yang sudah dipasang melalui langkah sebelumnya.
+
+Pilih jeda sekitar tiga detik jika tersedia. Cukup buat satu entri.
+
+### 5. Seret atau pasang di panel Cinnamon
 
 **Mode mengambang** — Cari **enam titik biru di kiri bilah**. Saat kursor berubah menjadi tangan, tahan tombol kiri, seret, lalu lepas. Judul lagu atau jam juga bisa diseret. Lunette menyimpan monitor dan posisi di `config.json`. Klik ikon rumah di bagian bawah dashboard untuk kembali ke tengah atas monitor utama, 8 px dari tepi area kerja. Pengaturan lain tetap tersimpan.
 

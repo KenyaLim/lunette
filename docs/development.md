@@ -4,6 +4,7 @@
 cargo fmt --check
 cargo test --release --locked
 /usr/bin/python3 -I tests/test_agenda.py
+/usr/bin/python3 -I -B tests/test_install.py
 cargo test --release --locked -- --ignored --nocapture
 ```
 
@@ -17,6 +18,12 @@ Use `Tiles::refresh` for background reads. The timer stops on collapse.
 Media subscriptions stay active while the music widget is enabled.
 Keep Linux data access in `metrics.rs`, MPRIS commands in `media.rs`,
 preferences in `preferences.rs` and GTK CSS in `style.rs`.
+
+`install.py` installs an existing release binary and Mimi icon into the user's
+XDG data directory and registers a terminal-free application menu entry.
+It does not build, enable autostart, or change Cinnamon panel settings.
+Installer tests use temporary directories, including paths with special
+characters, and check reinstalling and independence from the source folder.
 
 
 ## Music pipeline
