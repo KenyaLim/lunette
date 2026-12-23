@@ -320,6 +320,7 @@ impl App {
         if let Some(m) = &tiles.mascot {
             buddy.add(&m.button);
             if right {
+                m.join_right_edge(&panel);
                 buddy.set_transition_type(gtk::RevealerTransitionType::SlideRight);
                 buddy.set_valign(gtk::Align::Start);
                 root.add(&buddy);

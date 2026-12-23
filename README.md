@@ -42,7 +42,7 @@ Jika planner tidak bisa dibaca, editor terkunci. Tutup aplikasi, simpan salinan 
 
 ![Mimi mengintip dari sisi kanan island di samping panah](docs/images/mimi-idle.png)
 
-Mimi tetap terlihat, tidur, atau joget saat kursor jauh dari bilah. Matikan **Preferensi → Maskot → Mengintip tanpa hover** jika ingin Mimi hanya muncul saat kursor masuk. Posisi bawaan **Kanan** membuat Mimi mengintip dari tepi luar bilah, di samping panah. Pilihan Kiri dan Bawah tetap tersedia. Klik Mimi agar ia memantul. Arahkan kursor ke Mimi untuk menggerakkan telinganya. Saat musik diputar, Mimi ikut bergoyang. Wajahnya berubah ketika baterai lemah atau sedang diisi. Setelah 15 detik tanpa interaksi dengan Mimi, ia tidur jika musik berhenti. Gerakkan kursor di atasnya untuk membangunkannya.
+Mimi tetap terlihat, tidur, atau joget saat kursor jauh dari bilah. Matikan **Preferensi → Maskot → Mengintip tanpa hover** jika ingin Mimi hanya muncul saat kursor masuk. Posisi bawaan **Kanan** membuat Mimi mengintip tegak di samping panah, dengan telinga mengarah ke atas dan sebagian badan tersembunyi di balik bilah. Pilihan Kiri dan Bawah tetap tersedia. Klik Mimi agar ia memantul. Arahkan kursor ke Mimi untuk menggerakkan telinganya. Saat musik diputar, Mimi ikut bergoyang. Wajahnya berubah ketika baterai lemah atau sedang diisi. Setelah 15 detik tanpa interaksi dengan Mimi, ia tidur jika musik berhenti. Gerakkan kursor di atasnya untuk membangunkannya.
 
 Di **Preferensi → Maskot**, atur ukuran, sisi, ekspresi, kecepatan dan reaksi satu per satu. Kamu juga bisa memakai PNG atau JPEG sendiri. Baca [panduan maskot](docs/mascot.md) atau edit [vektor Mimi](assets/mimi.svg).
 

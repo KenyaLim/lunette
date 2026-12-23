@@ -6,7 +6,7 @@ Di bilah mengambang, Mimi tetap mengintip saat panel ringkas. Ia bisa tidur dan 
 
 - **Mengintip tanpa hover** aktif secara bawaan. Matikan untuk kembali ke tampilan khusus hover. Tinggi bilah tetap sesuai pengaturan. Mimi di bawah memakai ruang tambahan di luar bilah. Di kiri dan kanan, ukuran Mimi dibatasi setinggi bilah saat ringkas. Applet Cinnamon memakai ikon sendiri.
 
-- Di **Maskot**, pilih Kanan (bawaan, mengintip dari luar di samping panah), Bawah (mengintip terbalik dari tengah bawah panel) atau Kiri (tegak di dalam bilah), ukuran 24–96 px, kecepatan 25–200%, waktu tidur 5–1800 detik dan ekspresi Otomatis, Lembut, Ceria atau Mengantuk. Ekspresi manual mengunci wajah. Setiap reaksi memiliki sakelar sendiri.
+- Di **Maskot**, pilih Kanan (bawaan, mengintip tegak dari tepi luar mengikuti lengkungan bilah di samping panah), Bawah (mengintip terbalik dari tengah bawah panel) atau Kiri (tegak di dalam bilah), ukuran 24–96 px, kecepatan 25–200%, waktu tidur 5–1800 detik dan ekspresi Otomatis, Lembut, Ceria atau Mengantuk. Ekspresi manual mengunci wajah. Setiap reaksi memiliki sakelar sendiri.
 - Pilih **Gambar lokal** untuk menggunakan PNG atau JPEG hingga 5 MiB. File tetap di lokasi aslinya. Jika tidak terbaca, Lunette kembali ke Mimi. Gambar lokal tetap tegak dan utuh. Gambar tunggal ikut bergerak sebagai satu bagian tanpa animasi wajah atau telinga terpisah.
 - Matikan animasi atau pilih durasi 0 untuk pose statis. Durasi standar buka/tutup, hover dan transisi pudar masing-masing 350, 175 dan 225 ms. Kecepatan Mimi diatur terpisah.
 - Tanpa dukungan SVG GdkPixbuf, tombol maskot dapat hilang. Di Mint, periksa paket `librsvg2-common`.

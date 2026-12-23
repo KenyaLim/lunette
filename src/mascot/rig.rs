@@ -94,13 +94,37 @@ fn image(ctx: &Context, pix: &Pixbuf) {
     ctx.source().set_filter(gtk::cairo::Filter::Bilinear);
     let _ = ctx.paint();
 }
-// Keep the paws on the island edge. The drawing area clips the lower body,
-// so revealing the head never changes the window allocation.
+// Coordinates are relative to the top right of the panel. Underpaint
+// half a logical pixel so the two antialiased edges meet even at 1x.
+pub fn clip_corners(ctx: &Context, height: f64, radius: f64) {
+    use std::f64::consts::FRAC_PI_2;
+    let inner = (radius - 0.5).max(0.);
+    ctx.new_path();
+    ctx.move_to(0., 0.);
+    ctx.line_to(-radius, 0.);
+    ctx.arc(-radius, radius, inner, -FRAC_PI_2, 0.);
+    ctx.line_to(0., radius);
+    ctx.close_path();
+    ctx.move_to(0., height);
+    ctx.line_to(-radius, height);
+    ctx.arc_negative(-radius, height - radius, inner, FRAC_PI_2, 0.);
+    ctx.line_to(0., height - radius);
+    ctx.close_path();
+    ctx.clip();
+}
+
+// Clip the body at the island edge without changing the button allocation.
 pub fn peek(ctx: &Context, side: &str) {
     if side == "Kanan" {
-        ctx.translate(0., 96.);
-        ctx.rotate(std::f64::consts::FRAC_PI_2);
-    } else if side == "Bawah" {
+        // Anchor the hips behind the right edge and lean the face just
+        // far enough out to show both eyes. Keep the ears pointing up.
+        ctx.translate(31., 160.);
+        ctx.rotate(0.18);
+        ctx.scale(1.10, 1.10);
+        ctx.translate(-96., -158.);
+        return;
+    }
+    if side == "Bawah" {
         ctx.translate(96., 0.);
         ctx.rotate(std::f64::consts::PI);
     } else {
@@ -218,4 +242,32 @@ pub fn bow(ctx: &Context, p: Pose) {
     ctx.set_source_rgb(1., 0.72, 0.82);
     ctx.arc(120., 60., 4., 0., TAU);
     let _ = ctx.fill();
+}
+
+#[test]
+fn right_peek_keeps_ears_above_eyes() {
+    use gtk::cairo::{Format, ImageSurface};
+    let surface = ImageSurface::create(Format::ARgb32, 192, 192).unwrap();
+    let ctx = Context::new(&surface).unwrap();
+    peek(&ctx, "Kanan");
+    for (x, y) in [(77., 92.), (115., 92.)] {
+        let eye = ctx.user_to_device(x, y);
+        let ear = ctx.user_to_device(x, 22.);
+        assert!(eye.0 > 0. && ear.1 > 0.);
+        assert!(eye.1 - ear.1 > (eye.0 - ear.0).abs());
+    }
+    assert!(ctx.user_to_device(41., 150.).0 < 0.);
+}
+
+#[test]
+fn rounded_edge_only_fills_the_two_corners() {
+    use gtk::cairo::{Format, ImageSurface};
+    let surface = ImageSurface::create(Format::ARgb32, 60, 30).unwrap();
+    let ctx = Context::new(&surface).unwrap();
+    ctx.translate(60., 0.);
+    clip_corners(&ctx, 30., 15.);
+    assert!(ctx.in_clip(-3., 2.).unwrap());
+    assert!(ctx.in_clip(-3., 28.).unwrap());
+    assert!(!ctx.in_clip(-3., 15.).unwrap());
+    assert!(!ctx.in_clip(-10., 6.).unwrap());
 }

@@ -14,6 +14,7 @@ use std::{
 pub struct Mascot {
     pub button: gtk::Button,
     area: gtk::DrawingArea,
+    edge: glib::WeakRef<gtk::Box>,
     config: Config,
     renderer: RefCell<Box<dyn Renderer>>,
     pose: Cell<Pose>,
@@ -58,6 +59,7 @@ impl Mascot {
             cheer: Cell::default(),
             button,
             area,
+            edge: Default::default(),
             config: c.clone(),
             renderer: RefCell::new(Box::new(rig::Bunny::new(size * 2)?)),
             pose: Cell::default(),
@@ -73,22 +75,9 @@ impl Mascot {
             power: Cell::default(),
         });
         let w = Rc::downgrade(&m);
-        m.area.connect_draw(move |area, ctx| {
+        m.area.connect_draw(move |_, ctx| {
             if let Some(m) = w.upgrade() {
-                let s = area.allocated_width().min(area.allocated_height()) as f64 / 192.;
-                let _ = ctx.save();
-                ctx.scale(s, s);
-                let pose = m.pose.get();
-                if m.config.s("mascot_skin") == "Mimi" {
-                    rig::peek(ctx, m.config.s("mascot_side"));
-                } else {
-                    rig::shadow(ctx, pose.rise);
-                }
-                m.renderer.borrow().paint(ctx, pose);
-                if m.config.0["bow"] == true && m.config.s("mascot_skin") == "Mimi" {
-                    rig::bow(ctx, pose);
-                }
-                let _ = ctx.restore();
+                m.paint(ctx);
             }
             glib::Propagation::Proceed
         });
@@ -148,6 +137,7 @@ impl Mascot {
         let w = Rc::downgrade(&m);
         m.area.connect_unmap(move |_| {
             if let Some(m) = w.upgrade() {
+                m.redraw_edge();
                 cancel(&m.frame);
                 cancel(&m.power);
                 m.inputs.borrow_mut().rhythm = Default::default();
@@ -174,6 +164,73 @@ impl Mascot {
         }
         Some(m)
     }
+    fn paint(&self, ctx: &gtk::cairo::Context) {
+        let s = self
+            .area
+            .allocated_width()
+            .min(self.area.allocated_height()) as f64
+            / 192.;
+        let _ = ctx.save();
+        ctx.scale(s, s);
+        let pose = self.pose.get();
+        if self.config.s("mascot_skin") == "Mimi" {
+            rig::peek(ctx, self.config.s("mascot_side"));
+        } else {
+            rig::shadow(ctx, pose.rise);
+        }
+        self.renderer.borrow().paint(ctx, pose);
+        if self.config.0["bow"] == true && self.config.s("mascot_skin") == "Mimi" {
+            rig::bow(ctx, pose);
+        }
+        let _ = ctx.restore();
+    }
+
+    // GTK clips the drawing area at the button's straight left edge.
+    // Continue the same pose behind the panel, only in its rounded corners.
+    pub fn join_right_edge(self: &Rc<Self>, panel: &gtk::Box) {
+        if self.config.s("mascot_skin") != "Mimi" || self.config.n("radius") == 0 {
+            return;
+        }
+        self.edge.set(Some(panel));
+        let weak = Rc::downgrade(self);
+        panel.connect_draw(move |panel, ctx| {
+            if let Some(m) = weak.upgrade().filter(|m| m.area.is_mapped()) {
+                let w = panel.allocated_width();
+                let h = panel.allocated_height();
+                let radius = (m.config.n("radius") as f64).min(h.min(w) as f64 / 2.);
+                if let Some((x, y)) = m.area.translate_coordinates(panel, 0, 0) {
+                    // During a slide the button is partly concealed by its revealer.
+                    if x == w
+                        && ctx.clip_extents().is_ok_and(|(_, top, right, _)| {
+                            right > w as f64 - radius
+                                && top < (y + m.area.allocated_height()) as f64
+                        })
+                    {
+                        let _ = ctx.save();
+                        ctx.translate(w as f64, 0.);
+                        rig::clip_corners(ctx, h as f64, radius);
+                        ctx.translate(0., y as f64);
+                        m.paint(ctx);
+                        let _ = ctx.restore();
+                    }
+                }
+            }
+            glib::Propagation::Proceed
+        });
+    }
+
+    fn redraw_edge(&self) {
+        if let Some(panel) = self.edge.upgrade() {
+            let r = self.config.n("radius").min(panel.allocated_width());
+            panel.queue_draw_area(
+                panel.allocated_width() - r,
+                0,
+                r,
+                self.area.allocated_height(),
+            );
+        }
+    }
+
     // Side positions match the compact header height. A hanging mascot has its own row.
     pub fn set_compact(&self, compact: bool) {
         if self.config.s("mascot_side") != "Bawah" {
@@ -280,6 +337,7 @@ impl Mascot {
             pose = goal;
         }
         self.pose.set(pose);
+        self.redraw_edge();
         self.area.queue_draw();
         if !moving {
             return;
