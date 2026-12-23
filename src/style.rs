@@ -117,8 +117,8 @@ box-shadow:none;text-shadow:none;color:{fg};font-size:{font}px;min-height:32px;}
 #lunette #tool progressbar text {{color:{fg};}}
 #lunette #countdown {{font-size:36px;font-weight:{heading};color:{ink};}}
 #lunette #when,#lunette #toggle #alert {{color:{blue};font-size:{small}px;}}
-#mascot {{background:transparent;border:none;box-shadow:none;padding:0;min-width:0;min-height:0;}}
-#mascot:hover {{background:alpha({pink},0.10);}}
+#mascot, #lunette #mascot {{background:transparent;border:none;box-shadow:none;padding:0;min-width:0;min-height:0;}}
+#mascot:hover, #lunette #mascot:hover {{background:alpha({pink},0.10);}}
 #lunette #system label {{font-size:{small}px;color:{blue};}}
 #lunette #battery label {{color:{pink};font-weight:{heading};}}
 #preferences {{background-color:{bg};}}

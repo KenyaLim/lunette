@@ -2,6 +2,8 @@ use super::rig::Pose;
 use crate::config::Config;
 use std::f64::consts::{PI, TAU};
 
+pub const DANCE_MS: u64 = 32;
+
 #[derive(Debug, PartialEq, Clone, Copy)]
 pub enum State {
     Greeting,
@@ -15,11 +17,42 @@ pub enum State {
     Asleep,
 }
 
+// Rising bass edges drive one bounce each. The clock stays independent of
+// the user's animation speed, including during fast or slow playback.
+#[derive(Default)]
+pub struct Rhythm {
+    previous: f64,
+    last: Option<f64>,
+    strength: f64,
+    left: bool,
+}
+impl Rhythm {
+    pub fn sample(&mut self, level: f64, now: f64) {
+        let edge = level - self.previous;
+        self.previous = level;
+        if level >= 0.16 && edge >= 0.085 && self.last.is_none_or(|t| now - t >= 0.18) {
+            self.last = Some(now);
+            self.strength = (0.48 + edge * 1.4).min(1.);
+            self.left = !self.left;
+        }
+    }
+    fn pulse(&self, now: f64) -> (f64, f64) {
+        let Some(last) = self.last else {
+            return (0., 0.);
+        };
+        let age = (now - last).max(0.);
+        let hit = self.strength * (1. - age / 0.32).max(0.).powi(2);
+        let sway = (1. - age / 0.55).max(0.) * if self.left { -1. } else { 1. };
+        (hit, sway)
+    }
+}
+
 #[derive(Default)]
 pub struct Inputs {
     pub hover: bool,
     pub pointer: f64,
-    pub bass: f64,
+    pub rhythm: Rhythm,
+    pub seconds: f64,
     pub music: bool,
     pub charging: bool,
     pub low: bool,
@@ -111,8 +144,15 @@ impl Inputs {
                 sleepy = true;
                 p.ears = 0.8;
                 p.lean = 0.13;
-                p.stretch = -0.065;
-                delay = 350;
+                let breath = if c.0["breath"] == true && c.s("profile") != "Power Saver" {
+                    (t * 1.65).sin()
+                } else {
+                    0.
+                };
+                p.stretch = -0.06 + 0.018 * breath;
+                p.rise = -9. + 2.5 * breath;
+                p.ears += 0.045 * breath;
+                delay = 220;
             }
             State::Idle => {}
         }
@@ -122,12 +162,13 @@ impl Inputs {
         ) && self.music
             && c.0["dance"] == true
         {
-            let beat = self.bass.powi(3);
-            p.lean += (0.09 + beat * 0.08) * (t * 5.).sin();
-            p.rise = 2. * (1. - (t * 10.).cos()) + 10. * beat;
-            p.ears += 0.26 * beat;
-            p.wave = 0.55 + 0.45 * (t * 5.).sin();
-            delay = 50;
+            let (hit, sway) = self.rhythm.pulse(self.seconds);
+            p.lean += 0.20 * sway + 0.045 * (t * 3.).sin();
+            p.rise = 15. * hit;
+            p.stretch += 0.042 * hit;
+            p.ears += 0.12 + 0.42 * hit;
+            p.wave = 0.22 + 0.75 * hit;
+            delay = DANCE_MS;
         }
         match c.s("expression") {
             "Ceria" => p.smile = 1.,
@@ -173,7 +214,7 @@ mod tests {
         i.music = true;
         assert_eq!(i.state(&c, 3.), State::Music);
         let quiet = i.target(&c, 3., true).0;
-        i.bass = 1.;
+        i.rhythm.sample(1., 0.);
         assert!(i.target(&c, 3., true).0.rise > quiet.rise);
         i.music = false;
         assert_eq!(i.state(&c, 4.), State::Idle);
@@ -192,6 +233,41 @@ mod tests {
         i.jump_age = Some(0.8);
         assert_eq!(i.state(&c, 10.), State::Hover);
     }
+    #[test]
+    fn bass_edges_alternate_and_decay() {
+        let mut r = Rhythm::default();
+        r.sample(0.04, 0.);
+        assert_eq!(r.pulse(0.), (0., 0.));
+        r.sample(0.8, 0.1);
+        let (hit, side) = r.pulse(0.1);
+        assert!(hit > 0. && side < 0.);
+        r.sample(0.3, 0.15);
+        r.sample(0.9, 0.2);
+        assert!(r.pulse(0.2).0 < hit && r.pulse(0.2).1 < 0.);
+        r.sample(0.9, 0.7);
+        assert_eq!(r.pulse(0.7), (0., 0.));
+        r.sample(0.2, 0.8);
+        r.sample(0.7, 0.9);
+        assert!(r.pulse(0.9).1 > 0.);
+    }
+
+    #[test]
+    fn sleep_breathes_until_playback() {
+        let c = Config::parse("{}");
+        let mut i = Inputs {
+            inactive: 20.,
+            ..Default::default()
+        };
+        let p = i.target(&c, 1., true).0;
+        assert_eq!(p.eyes, 1.);
+        assert!(p.rise < 0. && p.rise != i.target(&c, 2., true).0.rise);
+        assert_eq!(i.target(&c, 1., false).0.rise, 0.);
+        i.music = true;
+        assert_eq!(i.state(&c, 2.), State::Music);
+        i.rhythm.sample(0.9, 0.);
+        assert!(i.target(&c, 2., true).0.rise > 10.);
+    }
+
     #[test]
     fn switches() {
         let c = Config::parse(r#"{"dance":false,"hover":false,"jump":false}"#);

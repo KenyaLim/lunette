@@ -14,13 +14,13 @@ Panel kecil untuk musik, agenda, pengingat, dan sesi fokus di Linux Mint.
 
 </div>
 
-Arahkan kursor ke bilah untuk membuka panel dan memunculkan Mimi. Geser keluar untuk menutupnya. Klik lagu atau panah di ujung kanan untuk membuka panel. Panah tetap terlihat saat musik diputar. Jam muncul saat panel terbuka jika widget jam aktif. Klik lagi untuk menciutkan. Tombol roda gigi membuka **Preferensi**, dan tombol daya menutup aplikasi. Saat musik diputar, kamu bisa melihat lagu yang sedang berjalan tanpa berpindah jendela.
+Mimi mengintip saat bilah mengambang masih ringkas. Arahkan kursor ke bilah untuk membuka panel. Geser keluar untuk menutupnya. Klik lagu atau panah di ujung kanan untuk membuka panel. Panah tetap terlihat saat musik diputar. Jam muncul saat panel terbuka jika widget jam aktif. Klik lagi untuk menciutkan. Tombol roda gigi membuka **Preferensi**, dan tombol daya menutup aplikasi. Saat musik diputar, kamu bisa melihat lagu yang sedang berjalan tanpa berpindah jendela.
 
 Lunette v0.5 ditulis dalam Rust dengan GTK 3. Target yang sudah diuji adalah **Linux Mint 22.3, Cinnamon, X11, x86_64**. Wayland dan desktop lain belum diuji. Tidak ada akun Lunette, telemetri, atau server web lokal.
 
 > GIF dan [gambar statis](docs/images/expanded.png) diambil dari aplikasi dengan pemutar simulasi, sampul orisinal, serta sinyal audio uji. Persentase CPU dan RAM di panel menunjukkan penggunaan seluruh komputer.
 
-Bilah ringkas memakai tinggi bawaan 30 px. Sembilan batang spektrum menonjolkan bass di kiri dan rentang vokal di tengah hingga kanan. Instrumen pada frekuensi yang sama ikut terlihat. Mimi berukuran 46 px dan melompat lebih tinggi mengikuti bass saat spektrum aktif. Pengaturan tersimpan tetap berlaku.
+Bilah ringkas memakai tinggi bawaan 30 px. Sembilan batang spektrum menonjolkan bass di kiri dan rentang vokal di tengah hingga kanan. Instrumen pada frekuensi yang sama ikut terlihat. Ukuran bawaan Mimi 46 px saat panel terbuka dan maksimal setinggi bilah saat mengintip dari samping dalam mode ringkas. Mimi bergoyang bergantian ke kiri dan kanan mengikuti lonjakan bass saat spektrum aktif. Pengaturan tersimpan tetap berlaku.
 
 ## Perubahan dalam pengujian
 
@@ -40,7 +40,9 @@ Jika planner tidak bisa dibaca, editor terkunci. Tutup aplikasi, simpan salinan 
 
 ## Kenalan dengan Mimi
 
-Mimi hanya muncul saat kursor berada di Lunette. Posisi bawaannya di bawah tengah panel. Klik kelinci untuk membuatnya melompat. Arahkan kursor ke Mimi untuk menggerakkan telinganya. Saat musik diputar, Mimi ikut bergoyang. Wajahnya berubah ketika baterai lemah atau sedang diisi. Setelah 15 detik tanpa interaksi dengan Mimi, ia tidur jika musik berhenti.
+![Mimi mengintip dari sisi kanan island di samping panah](docs/images/mimi-idle.png)
+
+Mimi tetap terlihat, tidur, atau joget saat kursor jauh dari bilah. Matikan **Preferensi → Maskot → Mengintip tanpa hover** jika ingin Mimi hanya muncul saat kursor masuk. Posisi bawaan **Kanan** membuat Mimi mengintip dari tepi luar bilah, di samping panah. Pilihan Kiri dan Bawah tetap tersedia. Klik Mimi agar ia memantul. Arahkan kursor ke Mimi untuk menggerakkan telinganya. Saat musik diputar, Mimi ikut bergoyang. Wajahnya berubah ketika baterai lemah atau sedang diisi. Setelah 15 detik tanpa interaksi dengan Mimi, ia tidur jika musik berhenti. Gerakkan kursor di atasnya untuk membangunkannya.
 
 Di **Preferensi → Maskot**, atur ukuran, sisi, ekspresi, kecepatan dan reaksi satu per satu. Kamu juga bisa memakai PNG atau JPEG sendiri. Baca [panduan maskot](docs/mascot.md) atau edit [vektor Mimi](assets/mimi.svg).
 

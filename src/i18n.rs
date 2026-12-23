@@ -56,6 +56,7 @@ pub fn tr(text: &str) -> &str {
         "Notifikasi desktop" => "Desktop notifications",
         "Jangan ganggu" => "Do not disturb",
         "Abaikan hover saat layar penuh" => "Ignore hover in fullscreen",
+        "Mengintip tanpa hover" => "Peek without hovering",
         "Tampilkan maskot" => "Show mascot",
         "Tugas selesai" => "Task completed",
         "Fokus selesai" => "Focus finished",

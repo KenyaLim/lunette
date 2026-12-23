@@ -94,19 +94,43 @@ fn image(ctx: &Context, pix: &Pixbuf) {
     ctx.source().set_filter(gtk::cairo::Filter::Bilinear);
     let _ = ctx.paint();
 }
+// Keep the paws on the island edge. The drawing area clips the lower body,
+// so revealing the head never changes the window allocation.
+pub fn peek(ctx: &Context, side: &str) {
+    if side == "Kanan" {
+        ctx.translate(0., 96.);
+        ctx.rotate(std::f64::consts::FRAC_PI_2);
+    } else if side == "Bawah" {
+        ctx.translate(96., 0.);
+        ctx.rotate(std::f64::consts::PI);
+    } else {
+        ctx.translate(96., 192.);
+    }
+    ctx.scale(1.31, 1.31);
+    ctx.translate(-96., -128.);
+}
+
+fn head(ctx: &Context, p: Pose) {
+    ctx.translate(0., -p.rise);
+    pivot(ctx, 96., 158., p.lean);
+    ctx.translate(96., 177.);
+    ctx.scale(1. - p.stretch * 0.45, 1. + p.stretch);
+    ctx.translate(-96., -177.);
+}
+
 impl Renderer for Bunny {
     fn paint(&self, ctx: &Context, p: Pose) {
-        ctx.translate(0., -p.rise);
-        pivot(ctx, 96., 158., p.lean);
-        ctx.translate(96., 177.);
-        ctx.scale(1. - p.stretch * 0.45, 1. + p.stretch);
-        ctx.translate(-96., -177.);
+        let _ = ctx.save();
+        head(ctx, p);
         for (i, pix) in self.0.iter().enumerate() {
+            if matches!(i, 3..=5) {
+                continue;
+            }
             let _ = ctx.save();
             match i {
                 0 => pivot(ctx, 75., 66., -p.ears),
                 1 => pivot(ctx, 117., 66., p.ears),
-                5 => pivot(ctx, 123., 132., -p.wave),
+
                 7 => {
                     ctx.set_source_rgb(0.28, 0.17, 0.18);
                     ctx.set_line_width(3.6);
@@ -136,6 +160,18 @@ impl Renderer for Bunny {
             let scale = 192. / pix.width() as f64;
             ctx.scale(scale, scale);
             image(ctx, pix);
+            let _ = ctx.restore();
+        }
+        let _ = ctx.restore();
+        for (i, x) in [(4, 71.), (5, 121.)] {
+            let _ = ctx.save();
+            ctx.translate(if i == 4 { -10. } else { 10. }, -15.);
+            if i == 5 {
+                pivot(ctx, x, 132., -p.wave);
+            }
+            let scale = 192. / self.0[i].width() as f64;
+            ctx.scale(scale, scale);
+            image(ctx, &self.0[i]);
             let _ = ctx.restore();
         }
     }
@@ -170,7 +206,8 @@ fn rig_loads() {
         .all(|layer| layer.has_alpha() && layer.width() == 192));
 }
 
-pub fn bow(ctx: &Context) {
+pub fn bow(ctx: &Context, p: Pose) {
+    head(ctx, p);
     ctx.set_source_rgb(0.88, 0.32, 0.52);
     for x in [109., 131.] {
         ctx.move_to(120., 60.);

@@ -48,6 +48,14 @@ fn measure(app: &App, mode: &str) {
         app.window.position()
     );
 }
+fn check_right_peek(panel: &gtk::Widget, bunny: &gtk::Widget) {
+    assert!(bunny.is_mapped());
+    assert_eq!(
+        bunny.translate_coordinates(panel, 0, 0),
+        Some((panel.allocated_width(), 0))
+    );
+}
+
 fn check_arrow(panel: &gtk::Widget) {
     let icon = find(panel, "chevron").unwrap();
     assert!(icon.is_mapped());
@@ -97,7 +105,10 @@ fn desktop_smoke() {
     assert!(!header_time.is_mapped());
     let bunny = find(app.window.upcast_ref(), "mascot").unwrap();
     let panel = find(app.window.upcast_ref(), "lunette").unwrap();
-    assert!(!bunny.is_mapped());
+    check_right_peek(&panel, &bunny);
+    assert_eq!(initial.0 .1, 30);
+    assert_eq!(panel.allocated_height(), 30);
+    assert!(!app.expanded.get());
     assert!(find(app.window.upcast_ref(), "drag-handle")
         .unwrap()
         .is_mapped());
@@ -110,14 +121,8 @@ fn desktop_smoke() {
     app.hover.cross(true);
     wait(700);
     assert!(app.expanded.get() && bunny.is_mapped());
-    for _ in 0..25 {
-        if bunny.translate_coordinates(&panel, 0, 0).unwrap().1 >= panel.allocated_height() {
-            break;
-        }
-        wait(60);
-    }
     snapshot(&app, "hover");
-    assert!(bunny.translate_coordinates(&panel, 0, 0).unwrap().1 >= panel.allocated_height());
+    check_right_peek(&panel, &bunny);
     app.hover.cross(false);
     wait(100);
     app.hover.cross(true);
@@ -151,10 +156,10 @@ fn desktop_smoke() {
     assert!(app.expanded.get() && bunny.is_mapped());
     app.hover.cross(false);
     wait(900);
-    assert!(!app.expanded.get() && !bunny.is_mapped());
+    assert!(!app.expanded.get() && bunny.is_mapped());
     assert_eq!(app.window.size(), initial.0);
     click(&app);
-    assert!(!bunny.is_mapped());
+    assert!(bunny.is_mapped());
     tabs(&app);
     click(&app);
     assert_eq!((app.window.size(), app.window.position()), initial);
@@ -267,6 +272,10 @@ fn desktop_smoke() {
     app.settings.replace(light.clone());
     app.build();
     wait(550);
+    let panel = find(app.window.upcast_ref(), "lunette").unwrap();
+    assert_eq!(panel.allocated_height(), 30);
+    check_right_peek(&panel, &find(app.window.upcast_ref(), "mascot").unwrap());
+    check_arrow(&panel);
     app.hover.cross(true);
     wait(900);
     let window = app.window.upcast_ref();
@@ -312,6 +321,16 @@ fn desktop_smoke() {
     wait(800);
     snapshot(&app, "custom");
     fs::remove_file(picture).unwrap();
+    app.hover.cross(false);
+    wait(900);
+    light.0["mascot_peek"] = false.into();
+    app.settings.replace(light.clone());
+    app.build();
+    wait(400);
+    assert!(!find(window, "mascot").unwrap().is_mapped());
+    app.hover.cross(true);
+    wait(700);
+    assert!(find(window, "mascot").unwrap().is_mapped());
     light.0["mascot"] = false.into();
     app.settings.replace(light);
     app.build();

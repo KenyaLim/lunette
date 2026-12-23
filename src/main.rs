@@ -38,6 +38,7 @@ struct App {
     writer: Rc<config::Writer>,
     docked: Cell<bool>,
     grip: RefCell<Option<gtk::EventBox>>,
+    island: glib::WeakRef<gtk::Box>,
     bands: gtk::gio::SimpleAction,
     panel_visible: Cell<bool>,
     meter: RefCell<Option<std::rc::Weak<spectrum::Meter>>>,
@@ -58,6 +59,14 @@ struct App {
 }
 
 impl App {
+    // Keep the island itself centered even with a mascot outside its right edge.
+    fn island_width(&self, width: i32) -> i32 {
+        self.island
+            .upgrade()
+            .map(|p| p.allocated_width())
+            .filter(|&w| w > 1 && w <= width)
+            .unwrap_or(width)
+    }
     fn place(&self, width: i32, height: i32) {
         let c = self.settings.borrow();
         let display = self.window.display();
@@ -68,7 +77,7 @@ impl App {
             if let Some(m) = display.monitor_at_point(px, py) {
                 let r = m.workarea();
                 let x = px
-                    .saturating_sub(width / 2)
+                    .saturating_sub(self.island_width(width) / 2)
                     .clamp(r.x(), r.x() + (r.width() - width).max(0));
                 let y = if py < r.y() + r.height() / 2 {
                     r.y()
@@ -87,7 +96,13 @@ impl App {
         };
         if let Some(m) = monitor {
             let r = m.workarea();
-            let (x, y) = c.place((r.x(), r.y(), r.width(), r.height()), width, height);
+            let anchor_width = if c.s("position").ends_with("center") {
+                self.island_width(width)
+            } else {
+                width
+            };
+            let (x, y) = c.place((r.x(), r.y(), r.width(), r.height()), anchor_width, height);
+            let x = x.min(r.x() + (r.width() - width).max(0));
             self.window.move_(x, y);
         }
     }
@@ -221,7 +236,16 @@ impl App {
         }
         let panel = gtk::Box::new(gtk::Orientation::Vertical, 0);
         panel.set_widget_name("lunette");
-        let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        self.island.set(Some(&panel));
+        let right = c.s("mascot_side") == "Kanan";
+        let root = gtk::Box::new(
+            if right {
+                gtk::Orientation::Horizontal
+            } else {
+                gtk::Orientation::Vertical
+            },
+            0,
+        );
         window.add(&root);
         root.add(&panel);
         // Transparent space beside the hanging mascot should pass clicks to X11.
@@ -295,21 +319,18 @@ impl App {
         side.set_transition_duration(c.duration(250));
         if let Some(m) = &tiles.mascot {
             buddy.add(&m.button);
-            if c.s("mascot_side") == "Bawah" {
+            if right {
+                buddy.set_transition_type(gtk::RevealerTransitionType::SlideRight);
+                buddy.set_valign(gtk::Align::Start);
+                root.add(&buddy);
+            } else if c.s("mascot_side") == "Bawah" {
                 buddy.set_halign(gtk::Align::Center);
                 root.add(&buddy);
             } else {
-                let left = c.s("mascot_side") == "Kiri";
-                side.set_transition_type(if left {
-                    gtk::RevealerTransitionType::SlideLeft
-                } else {
-                    gtk::RevealerTransitionType::SlideRight
-                });
+                side.set_transition_type(gtk::RevealerTransitionType::SlideLeft);
                 side.add(&buddy);
                 bar.add(&side);
-                if left {
-                    bar.reorder_child(&side, 0);
-                }
+                bar.reorder_child(&side, 0);
             }
         }
         for key in &keys {
@@ -347,7 +368,7 @@ impl App {
         let details = gtk::Box::new(gtk::Orientation::Horizontal, 5);
         details.add(&time);
         time.set_visible(keys.contains(&"clock"));
-        // Keep the arrow after all content, including a right-side mascot.
+        // The arrow stays inside the island. Mimi has a separate hit area outside it.
         let chevron = gtk::Image::new();
         chevron.set_widget_name("chevron");
         arrow.add(&chevron);
@@ -462,13 +483,17 @@ impl App {
         self.hover
             .fullscreen_guard
             .set(c.0["fullscreen_guard"] == true);
+        let peek = c.0["mascot_peek"] == true;
         self.hover.bind(expanded, move |open, inside| {
             if let Some(app) = weak.upgrade() {
                 if app.docked.get() && !open {
                     app.window.hide();
                 }
                 app.planner.alerts.compact.set(!open);
-                let show = inside && tiles.mascot.is_some();
+                let show = (peek || inside) && tiles.mascot.is_some();
+                if let Some(m) = &tiles.mascot {
+                    m.set_compact(!open);
+                }
                 buddy.set_reveal_child(show);
                 side.set_reveal_child(show);
                 if app.expanded.replace(open) != open {
@@ -620,6 +645,7 @@ fn start(settings: Config, custom: Option<Vec<u8>>) -> Rc<App> {
         drag: Default::default(),
         docked: Cell::default(),
         grip: RefCell::default(),
+        island: Default::default(),
         meter: RefCell::default(),
         panel_visible: Cell::default(),
         bands: gtk::gio::SimpleAction::new_stateful("bands", None, &Vec::<u8>::new().to_variant()),

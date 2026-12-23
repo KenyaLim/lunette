@@ -156,8 +156,7 @@ The animated header costs CPU while awake. The small memory differences
 are within normal run-to-run variation. Disable animations to save CPU.
 Charging and low battery transitions were tested with simulated inputs.
 
-The hover update hides Mimi in compact mode, so the earlier compact
-benchmark with Mimi awake is historical. The X11 test drives the hover
+The floating island now shows Mimi in compact mode by default. Earlier measurements before this change used hover-only visibility unless otherwise marked. The X11 test drives the hover
 controller with simulated entry, exit and reversal while ignoring the
 desktop pointer. Check physical pointer crossings separately on Cinnamon.
 

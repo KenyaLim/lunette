@@ -79,10 +79,14 @@ impl Mascot {
                 let _ = ctx.save();
                 ctx.scale(s, s);
                 let pose = m.pose.get();
-                rig::shadow(ctx, pose.rise);
+                if m.config.s("mascot_skin") == "Mimi" {
+                    rig::peek(ctx, m.config.s("mascot_side"));
+                } else {
+                    rig::shadow(ctx, pose.rise);
+                }
                 m.renderer.borrow().paint(ctx, pose);
                 if m.config.0["bow"] == true && m.config.s("mascot_skin") == "Mimi" {
-                    rig::bow(ctx);
+                    rig::bow(ctx, pose);
                 }
                 let _ = ctx.restore();
             }
@@ -146,6 +150,7 @@ impl Mascot {
             if let Some(m) = w.upgrade() {
                 cancel(&m.frame);
                 cancel(&m.power);
+                m.inputs.borrow_mut().rhythm = Default::default();
             }
         });
         if c.s("mascot_skin") == "Gambar lokal" {
@@ -169,6 +174,19 @@ impl Mascot {
         }
         Some(m)
     }
+    // Side positions match the compact header height. A hanging mascot has its own row.
+    pub fn set_compact(&self, compact: bool) {
+        if self.config.s("mascot_side") != "Bawah" {
+            let size = self.config.n("mascot_size");
+            let side = if compact {
+                size.min(self.config.n("height"))
+            } else {
+                size
+            };
+            self.area.set_size_request(side, side);
+        }
+    }
+
     pub fn activity(self: &Rc<Self>) {
         self.active.set(Instant::now());
         self.animate();
@@ -180,12 +198,20 @@ impl Mascot {
         }
     }
     pub fn bass(&self, level: f64) {
-        self.inputs.borrow_mut().bass = level;
+        if self.area.is_mapped() && self.config.0["dance"] == true {
+            if let Some(start) = self.started.get() {
+                self.inputs
+                    .borrow_mut()
+                    .rhythm
+                    .sample(level, start.elapsed().as_secs_f64());
+            }
+        }
     }
     pub fn playing(self: &Rc<Self>, value: bool) {
         let changed = self.inputs.borrow().music != value;
         self.inputs.borrow_mut().music = value;
         if changed {
+            self.inputs.borrow_mut().rhythm = Default::default();
             self.activity();
         }
     }
@@ -230,16 +256,17 @@ impl Mascot {
         inputs.inactive = self.active.get().elapsed().as_secs_f64();
         inputs.celebration = self.cheer.get().map(|t| t.elapsed().as_secs_f64() * speed);
         inputs.jump_age = self.jump.get().map(|t| t.elapsed().as_secs_f64() * speed);
-        let t = self
+        inputs.seconds = self
             .started
             .get()
             .unwrap_or_else(Instant::now)
             .elapsed()
-            .as_secs_f64()
-            * speed;
+            .as_secs_f64();
+        let t = inputs.seconds * speed;
         let (goal, delay) = inputs.target(&self.config, t, moving);
         let state = inputs.state(&self.config, t);
         drop(inputs);
+        let tempo = if delay == motion::DANCE_MS { 1. } else { speed };
         let dt = self
             .last
             .replace(Instant::now())
@@ -248,7 +275,7 @@ impl Mascot {
             .min(0.15);
         let mut pose = self.pose.get();
         if moving {
-            pose.approach(goal, 1. - (-dt * speed * 20.).exp());
+            pose.approach(goal, 1. - (-dt * tempo * 20.).exp());
         } else {
             pose = goal;
         }
@@ -258,17 +285,20 @@ impl Mascot {
             return;
         }
         let settled = pose.near(goal);
-        if settled && state == State::Asleep {
+        let breathing = self.config.0["breath"] == true
+            && self.config.s("profile") != "Power Saver"
+            && self.config.n("mascot_intensity") > 0;
+        if settled && state == State::Asleep && !breathing {
             return;
         }
         let w = Rc::downgrade(self);
-        let mut ms = (delay as f64 / speed).clamp(20., 450.) as u64;
+        let mut ms = (delay as f64 / tempo).clamp(20., 450.) as u64;
         if !settled
             && matches!(
                 state,
                 State::Asleep | State::Hover | State::Low | State::Charging | State::Idle
             )
-            && (pose.ears - goal.ears).abs() > 0.003
+            && (pose.ears - goal.ears).abs() > 0.05
         {
             ms = 30;
         }

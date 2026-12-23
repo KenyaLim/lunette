@@ -12,8 +12,9 @@ pub const OPTIONS: [(&str, &str); 9] = [
     ("world", "Jam dunia & progres hari"),
     ("desktop_alerts", "Notifikasi desktop"),
 ];
-pub const REACTIONS: [(&str, &str); 12] = [
+pub const REACTIONS: [(&str, &str); 13] = [
     ("mascot", "Tampilkan maskot"),
+    ("mascot_peek", "Mengintip tanpa hover"),
     ("breath", "Bernapas"),
     ("blink", "Berkedip"),
     ("hover", "Menoleh ke kursor"),
@@ -113,7 +114,7 @@ impl Config {
             ("profile", &crate::theme::PROFILES[..], "Balanced"),
             ("theme_mode", &crate::theme::MODES[..], "Kustom"),
             ("font_weight", &WEIGHTS[..], WEIGHTS[3]),
-            ("mascot_side", &SIDES[..], SIDES[0]),
+            ("mascot_side", &SIDES[..], "Kanan"),
             ("expression", &FACES[..], FACES[0]),
             ("mascot_skin", &SKINS[..], SKINS[0]),
             ("position", &POS[..], POS[1]),
@@ -309,7 +310,14 @@ mod tests {
             (c.n("height"), c.n("mascot_size"), c.n("sleep_seconds")),
             (30, 46, 15)
         );
-        let saved = Config::parse(r#"{"height":25,"font_weight":"SemiBold"}"#);
+        assert_eq!(c.0["mascot_peek"], true);
+        assert_eq!(c.s("mascot_side"), "Kanan");
+        assert_eq!(
+            Config::parse(r#"{"mascot_side":"Bawah"}"#).s("mascot_side"),
+            "Bawah"
+        );
+        let saved = Config::parse(r#"{"height":25,"font_weight":"SemiBold","mascot_peek":false}"#);
+        assert_eq!(saved.0["mascot_peek"], false);
         assert_eq!(
             (saved.n("height"), saved.s("font_weight")),
             (25, "SemiBold")

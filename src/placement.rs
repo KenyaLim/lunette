@@ -133,7 +133,11 @@ impl App {
             let (w, h) = self.window.size();
             let left = (x - r.x()).clamp(0, (r.width() - w).max(0));
             let top = (y - r.y()).clamp(0, (r.height() - h).max(0));
-            self.update_position(index, left - (r.width() - w).max(0) / 2, top);
+            self.update_position(
+                index,
+                left - (r.width() - self.island_width(w)).max(0) / 2,
+                top,
+            );
         }
     }
     pub fn update_position(self: &Rc<Self>, monitor: i32, x: i32, y: i32) {

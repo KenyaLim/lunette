@@ -24,7 +24,7 @@ For manual changes, quit first and restart afterwards. Example partial file:
   "font_family": "Ubuntu Sans",
   "font_weight": "Bold",
   "mascot": true,
-  "mascot_side": "Bawah",
+  "mascot_side": "Kanan",
   "mascot_size": 46,
   "mascot_speed": 100,
   "sleep_seconds": 15,
@@ -131,7 +131,7 @@ For example:
 #lunette #media { border-radius: 8px; }
 ```
 
-See [Mimi](mascot.md) for the rig and preferences. Toggle individual reactions with boolean keys `breath`, `blink`, `hover`, `jump`, `dance`, `low`, `charge`, `sleep`, `greet`. For local images use `mascot_skin` set to `Gambar lokal` and an absolute `mascot_path`. Style the button with `#mascot`.
+See [Mimi](mascot.md) for the rig and preferences. The default `mascot_side` value `Kanan` places Mimi outside the right edge next to the arrow. Saved side choices remain in effect. The floating island shows Mimi even without pointer hover by default. Set `mascot_peek` to false for hover-only visibility or `mascot` to false to hide her completely. Toggle individual reactions with boolean keys `breath`, `blink`, `hover`, `jump`, `dance`, `low`, `charge`, `sleep`, `greet`. For local images use `mascot_skin` set to `Gambar lokal` and an absolute `mascot_path`. Style the button with `#mascot`.
 
 
 ### Task form colors
