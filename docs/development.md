@@ -116,3 +116,7 @@ The isolated X11 bridge test passed. CJS received track changes and sent
 click coordinates with a simulated panel. CJS drew seven bars via Cairo. Synthetic PCM verified changing D-Bus levels while GTK was hidden and an empty array when the applet unmapped. The live Cinnamon applet registered and the running release exported seven nonzero band values. Physical pointer dragging,
 multi-monitor movement and rendering inside the live Cinnamon panel
 still need manual verification.
+
+The X11 smoke test also checks GTK placeholder colors for dark, light
+and identical foreground/background settings. It verifies that rebuilding
+the dashboard opens Home and that each navigation button selects its page.

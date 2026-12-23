@@ -190,6 +190,8 @@ impl Planner {
         stack.set_transition_duration(c.duration(225));
         stack.set_vhomogeneous(false);
         stack.set_interpolate_size(true);
+        // Reused tool pages may already be visible when rebuilding the stack.
+        home.show();
         stack.add_titled(home, "home", "Utama");
         let mut tabs = vec![("home", "Utama")];
         let world = world();
@@ -337,6 +339,7 @@ impl Planner {
         line.add(&add);
         self.tasks.add(&line);
         let presets = row();
+        presets.set_widget_name("presets");
         presets.set_halign(gtk::Align::Center);
         for (text, mins, interval) in [
             ("Minum", 60, "3600"),
@@ -356,6 +359,7 @@ impl Planner {
         }
         self.tasks.add(&presets);
         let error = gtk::Label::new(None);
+        error.set_widget_name("task-error");
         error.set_no_show_all(true);
         self.tasks.add(&error);
         self.tasks.add(&scroll(&self.list, 110));
@@ -422,6 +426,7 @@ impl Planner {
         }
         for (index, t) in data.tasks.iter().enumerate() {
             let line = row();
+            line.set_widget_name("task-row");
             let done = gtk::CheckButton::new();
             done.set_active(t.done);
             done.set_tooltip_text(Some("Selesai"));
@@ -447,12 +452,14 @@ impl Planner {
                 line.add(&tag);
             }
             let weak = Rc::downgrade(self);
-            line.add(&button("edit-delete-symbolic", "Hapus", move || {
+            let remove = button("edit-delete-symbolic", "Hapus", move || {
                 if let Some(p) = weak.upgrade() {
                     p.data.borrow_mut().tasks.remove(index);
                     p.changed();
                 }
-            }));
+            });
+            remove.set_widget_name("delete-task");
+            line.add(&remove);
             self.list.add(&line);
         }
         self.list.show_all();
@@ -461,13 +468,16 @@ impl Planner {
         let view = gtk::TextView::new();
         view.set_widget_name("note-editor");
         view.set_wrap_mode(gtk::WrapMode::WordChar);
+        view.set_top_margin(8);
+        view.set_bottom_margin(8);
         view.set_left_margin(8);
         view.set_right_margin(8);
         let buffer = view.buffer().unwrap();
         buffer.set_text(&self.data.borrow().note);
         self.notes.add(&scroll(&view, 165));
-        self.notes
-            .add(&gtk::Label::new(Some("Catatan lokal · Simpan otomatis")));
+        let caption = gtk::Label::new(Some("Catatan lokal · Simpan otomatis"));
+        caption.set_widget_name("caption");
+        self.notes.add(&caption);
         let weak = Rc::downgrade(self);
         buffer.connect_changed(move |buf| {
             if let Some(p) = weak.upgrade() {
@@ -525,6 +535,7 @@ fn world() -> gtk::Box {
         let line = row();
         line.add(&gtk::Label::new(Some(place)));
         let time = gtk::Label::new(None);
+        time.set_widget_name("world-time");
         line.pack_end(&time, false, false, 0);
         page.add(&line);
         clocks.push((glib::TimeZone::new(Some(zone)), time));

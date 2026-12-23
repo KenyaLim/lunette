@@ -19,6 +19,7 @@ pub fn css(c: &Config) -> String {
     let heading = (weight + 200).min(900);
     format!(
         r#"
+@define-color placeholder_text_color mix({bg}, {fg}, 0.80);
 #lunette {{
  background-color: alpha({bg}, {alpha});
  background-image:linear-gradient(to bottom,alpha({pink},{wash}),transparent);
@@ -68,9 +69,36 @@ pub fn css(c: &Config) -> String {
 #lunette #tabs button:checked,#lunette #focus-start,#lunette #primary {{background-color:{pink};}}
 #lunette #tabs button:checked label,#lunette #focus-start label,#lunette #primary label {{color:{bg};font-weight:{heading};}}
 #lunette #tool entry,#lunette #tool spinbutton,#lunette #tool combobox button,#lunette #tool textview {{
-background:alpha({fg},0.10);border:1px solid alpha({fg},0.12);border-radius:9px;box-shadow:none;color:{fg};font-size:{font}px;}}
+background:mix({bg},{fg},0.05);border:1px solid alpha({fg},0.18);border-radius:10px;
+box-shadow:none;text-shadow:none;color:{fg};font-size:{font}px;min-height:32px;}}
 #lunette #tool text,#lunette #tool viewport,#lunette #tool scrolledwindow {{background:transparent;color:{fg};border:none;}}
-#lunette #tool entry:focus {{border-color:{pink};}}
+#lunette #tool entry, #lunette #tool textview text {{caret-color:{pink};}}
+#lunette #tool entry:focus, #lunette #tool spinbutton:focus, #lunette #tool textview:focus {{
+ border-color:{pink};box-shadow:0 0 0 2px alpha({pink},0.14);
+}}
+#lunette #tool entry selection, #lunette #tool textview text selection {{background:{blue};color:{bg};}}
+#lunette #tool spinbutton entry, #lunette #tool combobox arrow {{
+ background:transparent;color:{fg};border:0;box-shadow:none;
+}}
+#lunette #tool combobox button arrow {{
+ -gtk-icon-source:-gtk-icontheme("pan-down-symbolic");
+ color:{blue};min-width:16px;min-height:16px;margin-left:6px;
+}}
+#lunette #tool checkbutton check {{
+ background:alpha({blue},0.08);border:1px solid alpha({blue},0.7);border-radius:5px;box-shadow:none;
+}}
+#lunette #tool checkbutton check:checked {{background:{blue};color:{bg};border-color:{blue};}}
+#lunette #tool #task-row {{padding:4px 6px;border-radius:10px;background:alpha({fg},0.05);}}
+#lunette #task-row label:disabled {{color:mix({bg},{fg},0.65);}}
+#lunette #tool #presets button {{background:alpha({blue},0.11);padding:5px 10px;}}
+#lunette #tool #presets button:hover {{background:alpha({blue},0.22);}}
+#lunette #presets label, #lunette #caption, #lunette #world-time {{font-size:{small}px;color:{blue};}}
+#lunette #task-error {{color:{pink};font-size:{small}px;}}
+#lunette #tool #primary, #lunette #tool #focus-start {{padding:6px 12px;border-radius:10px;}}
+#lunette #tool #primary:hover, #lunette #tool #focus-start:hover {{background:mix({pink},{blue},0.22);}}
+#lunette #tool #delete-task:hover {{background:alpha({pink},0.16);}}
+#lunette #tool #delete-task image {{color:{pink};}}
+#lunette #tool progressbar text {{font-size:{small}px;}}
 #lunette #tool progressbar trough {{background:alpha({fg},0.13);border:none;min-height:5px;}}
 #lunette #tool progressbar progress {{background:{pink};border:none;min-height:5px;}}
 #lunette #tool progressbar text {{color:{fg};}}
@@ -81,6 +109,8 @@ background:alpha({fg},0.10);border:1px solid alpha({fg},0.12);border-radius:9px;
 #lunette #system label {{font-size:{small}px;color:{blue};}}
 #lunette #battery label {{color:{pink};font-weight:{heading};}}
 #preferences {{background-color:{bg};}}
+#preferences > box > buttonbox button {{background:{bg};color:{fg};border-color:alpha({fg},0.2);text-shadow:none;}}
+#preferences > box > buttonbox button:hover {{background:mix({bg},{blue},0.18);}}
 #preferences label {{font-family:"{family}","Noto Sans",sans-serif;font-weight:{weight};}}
 #lunette #toggle:hover {{background-color:alpha({pink},0.15);}}
 #lunette button {{transition:background-color {ms}ms ease-out;}}

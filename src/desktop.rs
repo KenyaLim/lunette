@@ -197,7 +197,35 @@ fn desktop_smoke() {
     wait(550);
     app.hover.cross(true);
     wait(900);
+    let window = app.window.upcast_ref();
+    let pages = find(window, "pages")
+        .unwrap()
+        .downcast::<gtk::Stack>()
+        .unwrap();
+    assert_eq!(pages.visible_child_name().as_deref(), Some("home"));
+    find(window, "nav-tasks")
+        .unwrap()
+        .downcast::<gtk::RadioButton>()
+        .unwrap()
+        .emit_clicked();
+    wait(550);
+    check_hints(window, true);
     snapshot(&app, "light");
+    // A saved theme may have identical foreground and background colors.
+    let mut rose = light.clone();
+    rose.0["background"] = "#DEAAAA".into();
+    rose.0["foreground"] = "#DEAAAA".into();
+    app.settings.replace(rose);
+    app.build();
+    wait(500);
+    find(window, "nav-tasks")
+        .unwrap()
+        .downcast::<gtk::RadioButton>()
+        .unwrap()
+        .emit_clicked();
+    wait(550);
+    check_hints(window, true);
+    snapshot(&app, "rose");
     let picture = dir.join("custom.png");
     let pix =
         gtk::gdk_pixbuf::Pixbuf::new(gtk::gdk_pixbuf::Colorspace::Rgb, true, 8, 32, 32).unwrap();
@@ -250,6 +278,7 @@ fn tabs(app: &Rc<App>) {
         assert_eq!(stack.visible_child_name().as_deref(), Some(page));
         match page {
             "tasks" => {
+                check_hints(window, false);
                 control("task-title")
                     .downcast::<gtk::Entry>()
                     .unwrap()
@@ -258,6 +287,11 @@ fn tabs(app: &Rc<App>) {
                     .downcast::<gtk::Entry>()
                     .unwrap()
                     .set_text("+10");
+                let title = control("task-title").downcast::<gtk::Entry>().unwrap();
+                title.grab_focus();
+                title.select_region(0, -1);
+                wait(220);
+                snapshot(app, "editing");
                 control("primary")
                     .downcast::<gtk::Button>()
                     .unwrap()
@@ -365,4 +399,16 @@ fn panel_bridge(app: &Rc<App>) {
     gio::bus_unown_name(id);
     wait(600);
     assert!(!app.docked.get() && app.window.is_visible());
+}
+
+fn check_hints(window: &gtk::Widget, light: bool) {
+    for id in ["task-title", "task-time"] {
+        let field = find(window, id).unwrap();
+        let color = field
+            .style_context()
+            .lookup_color("placeholder_text_color")
+            .unwrap();
+        assert!((color.red() - color.blue()).abs() < 0.12, "{id}: {color:?}");
+        assert_eq!(color.green() < 0.5, light);
+    }
 }

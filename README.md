@@ -129,6 +129,8 @@ Buka **Preferensi → Widget → Musik**, lalu putar lagu di pemutar yang menduk
 
 ![Pengingat muncul di panel ringkas](docs/images/alert.png)
 
+Warna petunjuk nama tugas dan waktu mengikuti tema. Saat mengetik, bingkai kolom memakai warna aksen.
+
 Untuk pengingat rutin, pilih **Minum**, **Jeda mata**, atau **Peregangan**, lalu klik **Tambah**. Centang tugas untuk menghentikan pengingat. Menyembunyikan tab Tugas tetap membiarkan jadwal aktif.
 
 Lunette perlu berjalan agar pengingat muncul. Setelah laptop bangun atau aplikasi dibuka kembali, jadwal yang terlewat digabung dalam satu pemberitahuan. Banner tampil selama sepuluh detik. Judul tugas juga bisa masuk riwayat notifikasi Cinnamon. Matikan **Preferensi → Alat → Notifikasi desktop** jika ingin banner saja. Timer dan stopwatch direset saat aplikasi keluar.

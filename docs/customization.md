@@ -96,3 +96,13 @@ For example:
 ```
 
 See [Mimi](mascot.md) for the rig and preferences. Toggle individual reactions with boolean keys `breath`, `blink`, `hover`, `jump`, `dance`, `low`, `charge`, `sleep`, `greet`. For local images use `mascot_skin` set to `Gambar lokal` and an absolute `mascot_path`. Style the button with `#mascot`.
+
+
+### Task form colors
+
+GTK 3 uses the named color `placeholder_text_color` for empty entries.
+Lunette mixes the effective text and background colors to keep hints
+readable across themes. To override the hint color for this application,
+put `@define-color placeholder_text_color #87768C;` in `custom.css`.
+Other selectors include `#task-title`, `#task-time`, `#presets button`,
+`#task-row`, `#task-error` and `#delete-task`.
