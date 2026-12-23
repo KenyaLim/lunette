@@ -63,7 +63,7 @@ Kalau sudah punya folder proyek, langsung masuk ke folder itu dan jalankan dua p
 Setelah build, jalankan dari folder proyek tanpa sudo:
 
 ```bash
-python3 install.py
+sh install.sh
 ```
 
 Buka menu aplikasi Cinnamon, cari **Lunette**, lalu klik ikonnya. Untuk akses
@@ -74,7 +74,8 @@ Installer menyalin binary dan ikon Mimi ke `$XDG_DATA_HOME/lunette/` (default
 `~/.local/share/lunette/`) dan launcher ke `applications/lunette.desktop` di
 direktori data yang sama. Folder proyek boleh dipindahkan; pengaturan dan
 catatan tetap di direktori konfigurasi semula. Tidak mengubah panel atau
-autostart secara otomatis. Python 3 hanya diperlukan saat instalasi.
+autostart secara otomatis. Installer memakai shell dan utilitas standar Linux;
+aplikasi tetap binary Rust/GTK, tanpa Python untuk instalasi atau launcher.
 Untuk memperbarui versi terpasang, build ulang lalu jalankan installer lagi.
 Tutup dan buka kembali Lunette untuk memakai versi baru.
 

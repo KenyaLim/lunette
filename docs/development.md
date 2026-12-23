@@ -4,7 +4,7 @@
 cargo fmt --check
 cargo test --release --locked
 /usr/bin/python3 -I tests/test_agenda.py
-/usr/bin/python3 -I -B tests/test_install.py
+sh tests/test_install.sh
 cargo test --release --locked -- --ignored --nocapture
 ```
 
@@ -19,9 +19,10 @@ Media subscriptions stay active while the music widget is enabled.
 Keep Linux data access in `metrics.rs`, MPRIS commands in `media.rs`,
 preferences in `preferences.rs` and GTK CSS in `style.rs`.
 
-`install.py` installs an existing release binary and Mimi icon into the user's
+`install.sh` installs an existing Rust release binary and Mimi icon into the user's
 XDG data directory and registers a terminal-free application menu entry.
-It does not build, enable autostart, or change Cinnamon panel settings.
+It uses standard Linux shell utilities, not Python. It does not build,
+enable autostart, or change Cinnamon panel settings.
 Installer tests use temporary directories, including paths with special
 characters, and check reinstalling and independence from the source folder.
 
