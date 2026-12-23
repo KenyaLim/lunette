@@ -149,10 +149,18 @@ sudo apt install gnome-online-accounts-gtk evolution-data-server python3-gi gir1
 
 Lunette membaca kalender Google yang aktif di Evolution Data Server lewat helper Python singkat. Mint mengelola autentikasi dan sinkronisasi. Lunette tidak menyimpan kredensial atau acara di file konfigurasinya. Untuk memutus akun, gunakan Akun Daring Mint.
 
+## Transparansi
+
+![Pengaturan opasitas dan pratinjau Lunette](docs/images/transparency.png)
+
+Buka **Preferensi → Transparansi**. Matikan sakelar untuk membuat bilah mengambang dan dashboard solid. Aktifkan lagi untuk memakai nilai sebelumnya. Geser **Opasitas latar** untuk mengatur latar saja, atau **Seluruh jendela** untuk ikut meredupkan teks, ikon dan Mimi. Nilai lebih kecil berarti lebih transparan.
+
+Preset **Tipis** (35%), **Sedang** (65%) dan **Pekat** (90%) menjaga opasitas seluruh jendela di 100%. Pratinjau menggunakan warna tema yang tersimpan. Klik **Simpan** untuk menerapkan atau **Batal** untuk membatalkan. Efek transparansi memerlukan compositor. Latar panel Cinnamon tetap mengikuti pengaturan Cinnamon.
+
 ## Tampilan dan data lokal
 
 - **Widget** mengatur isi panel utama, posisi, format jam, dan opsi selalu di atas. **Alat** mengatur musik, tab tambahan, dan notifikasi.
-- **Ukuran & posisi** mengatur monitor, jarak dari tepi, ukuran, animasi, dan transparansi. Turunkan **Latar (%)** agar teks tetap jelas. Setel **Animasi** ke `0` untuk mematikan transisi.
+- **Ukuran & posisi** mengatur monitor, jarak dari tepi, ukuran dan animasi. Setel **Animasi** ke `0` untuk mematikan transisi.
 - **Tema** menyediakan preset Gelap dan Terang, pilihan font dan ketebalan (Regular hingga Bold), serta pengaturan latar, teks, aksen, dan warna sekunder. Dua warna terakhir membentuk gradasi spektrum.
   Default baru memakai Ubuntu Sans SemiBold dengan jam dan judul lebih tebal. Pilihan font yang sudah tersimpan tetap berlaku.
 - Setelah menyimpan Preferensi, pengaturan ada di `$XDG_CONFIG_HOME/lunette/` atau `~/.config/lunette/`. File `config.json` berisi pengaturan, `custom.css` berisi gaya opsional, dan `planner.json` berisi tugas serta catatan dalam teks biasa. Jangan unggah folder ini ke GitHub.

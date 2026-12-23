@@ -1,15 +1,19 @@
 use crate::config::Config;
-pub fn css(c: &Config) -> String {
+pub fn palette(c: &Config) -> (&str, &str, &str) {
     let same = c.s("background").eq_ignore_ascii_case(c.s("foreground"));
     let rgb = u32::from_str_radix(&c.s("background")[1..], 16).unwrap();
     let light = 299 * (rgb >> 16) + 587 * ((rgb >> 8) & 255) + 114 * (rgb & 255) > 140000;
-    let (fg, accent, secondary) = if same && light {
+    if same && light {
         ("#201B28", "#502446", "#203958")
     } else if same {
         ("#F9EDF5", "#F4B8D7", "#A9CBF9")
     } else {
         (c.s("foreground"), c.s("accent"), c.s("secondary"))
-    };
+    }
+}
+pub fn css(c: &Config) -> String {
+    let (fg, accent, secondary) = palette(c);
+    let (alpha, _) = c.opacities();
     let weight = match c.s("font_weight") {
         "Regular" => 400,
         "Medium" => 500,
@@ -117,10 +121,9 @@ box-shadow:none;text-shadow:none;color:{fg};font-size:{font}px;min-height:32px;}
 "#,
         ms = c.duration(175),
         family = c.s("font_family"),
-        wash = c.n("background_opacity") as f64 * 0.00065,
-        line = c.n("background_opacity") as f64 * 0.001,
+        wash = alpha * 0.065,
+        line = alpha * 0.1,
         small = (c.n("font_size") - 1).max(10),
-        alpha = c.n("background_opacity") as f64 / 100.,
         bg = c.s("background"),
         fg = fg,
         pink = accent,

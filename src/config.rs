@@ -124,6 +124,9 @@ impl Config {
         }) {
             v["mascot_path"] = json!("");
         }
+        if !v["transparency"].is_boolean() {
+            v["transparency"] = json!(v["opacity"] != 100 || v["background_opacity"] != 100);
+        }
         if !v["animations"].is_boolean() {
             v["animations"] = json!(true);
         }
@@ -150,6 +153,16 @@ impl Config {
         }
         v["widgets"] = json!(keys);
         Self(v)
+    }
+    pub fn opacities(&self) -> (f64, f64) {
+        if self.0["transparency"] == true {
+            (
+                self.n("background_opacity") as f64 / 100.,
+                self.n("opacity") as f64 / 100.,
+            )
+        } else {
+            (1., 1.)
+        }
     }
     pub fn duration(&self, base: u32) -> u32 {
         if self.0["animations"] != true {
@@ -219,6 +232,26 @@ mod tests {
         assert_eq!(Config::load(old).keys(), WIDGETS);
         let hidden = Config::parse(old);
         assert_eq!(Config::load(&hidden.0.to_string()).keys(), hidden.keys());
+    }
+    #[test]
+    fn transparency() {
+        assert_eq!(Config::parse("{}").opacities(), (0.82, 1.));
+        let old = Config::load(r#"{"background_opacity":82,"opacity":98}"#);
+        assert_eq!(old.opacities(), (0.82, 0.98));
+        let mut solid =
+            Config::parse(r#"{"background_opacity":35,"opacity":81,"transparency":false}"#);
+        assert_eq!(solid.opacities(), (1., 1.));
+        solid.0["transparency"] = json!(true);
+        assert_eq!(solid.opacities(), (0.35, 0.81));
+        assert_eq!(
+            Config::parse(r#"{"background_opacity":100,"opacity":100}"#).0["transparency"],
+            false
+        );
+        assert_eq!(
+            Config::parse(r#"{"background_opacity":-1,"opacity":2,"transparency":"yes"}"#)
+                .opacities(),
+            (0., 0.2)
+        );
     }
     #[test]
     fn typography() {

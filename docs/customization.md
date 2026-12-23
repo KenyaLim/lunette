@@ -16,6 +16,7 @@ For manual changes, quit first and restart afterwards. Example partial file:
   "height": 34,
   "expanded_width": 388,
   "radius": 18,
+  "transparency": true,
   "opacity": 100,
   "background_opacity": 82,
   "animations": true,
@@ -61,7 +62,9 @@ For manual changes, quit first and restart afterwards. Example partial file:
   Placement uses the monitor work area. Dimensions are minimums in GTK
   logical pixels. Text and themes may require more space.
 - Set animation_ms to zero to disable motion. background_opacity affects
-  the panel fill independently of overall opacity. Both are percentages.
+  the panel fill (0–100%) independently of overall opacity (20–100%).
+  Set `transparency` to false to render both at 100% while keeping the
+  two saved values. Older files retain their existing appearance.
   Identical foreground and background colors trigger contrasting text. Colors use #RRGGBB. Transparency and rounded
   edges depend on the compositor.
 - Clock options are `%H:%M`, `%H:%M:%S`, `%I:%M %p`, `%I:%M:%S %p`.

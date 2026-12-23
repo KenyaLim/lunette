@@ -45,6 +45,7 @@ pub fn open_in(
     dialog.set_default_size(510, 540);
     dialog.set_widget_name("preferences");
     let tabs = gtk::Notebook::new();
+    tabs.set_widget_name("preferences-tabs");
     tabs.set_scrollable(true);
     dialog.content_area().pack_start(&tabs, true, true, 6);
     let grid = page(&tabs, "Widget");
@@ -109,6 +110,7 @@ pub fn open_in(
             Box::new(move || json!(combo.active_id().unwrap().as_str())),
         ));
     }
+    transparency(&tabs, &c, &mut fields);
     let grid = page(&tabs, "Alat");
     for (key, label) in OPTIONS {
         let check = gtk::Switch::new();
@@ -192,6 +194,9 @@ pub fn open_in(
         "Tidur setelah (detik)",
     ];
     for ((key, _, min, max), label) in NUM.into_iter().zip(labels) {
+        if matches!(key, "opacity" | "background_opacity") {
+            continue;
+        }
         let spin = gtk::SpinButton::with_range(min as f64, max as f64, 1.);
         spin.set_value(c.n(key) as f64);
         field(
@@ -312,4 +317,119 @@ pub fn open_in(
         });
     });
     dialog.show_all();
+}
+
+fn transparency(tabs: &gtk::Notebook, c: &Config, fields: &mut Vec<Reader>) {
+    let grid = page(tabs, "Transparansi");
+    let enabled = gtk::Switch::new();
+    enabled.set_widget_name("transparency");
+    enabled.set_active(c.0["transparency"] == true);
+    enabled.set_halign(gtk::Align::End);
+    field(&grid, "Aktifkan transparansi", &enabled);
+    let preview = gtk::DrawingArea::new();
+    preview.set_size_request(-1, 104);
+    grid.attach(&preview, 0, 1, 2, 1);
+    let slider = |key: &'static str, name: &str, row: i32| {
+        let (_, _, min, max) = NUM.iter().find(|item| item.0 == key).unwrap();
+        let scale =
+            gtk::Scale::with_range(gtk::Orientation::Horizontal, *min as f64, *max as f64, 1.);
+        scale.set_widget_name(key);
+        scale.set_digits(0);
+        scale.set_value_pos(gtk::PositionType::Right);
+        scale.connect_format_value(|_, n| format!("{n:.0}%"));
+        scale.set_value(c.n(key) as f64);
+        scale.set_size_request(220, -1);
+        scale.set_hexpand(true);
+        let title = gtk::Label::new(Some(name));
+        title.set_xalign(0.);
+        grid.attach(&title, 0, row, 1, 1);
+        grid.attach(&scale, 1, row, 1, 1);
+        enabled
+            .bind_property("active", &scale, "sensitive")
+            .sync_create()
+            .build();
+        let weak = preview.downgrade();
+        scale.connect_value_changed(move |_| {
+            if let Some(p) = weak.upgrade() {
+                p.queue_draw();
+            }
+        });
+        scale
+    };
+    let fill = slider("background_opacity", "Opasitas latar", 2);
+    let window = slider("opacity", "Seluruh jendela", 3);
+    let presets = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    presets.set_homogeneous(true);
+    for (label, value) in [("Tipis", 35.), ("Sedang", 65.), ("Pekat", 90.)] {
+        let button = gtk::Button::with_label(label);
+        let (s, f, w) = (enabled.clone(), fill.clone(), window.clone());
+        button.connect_clicked(move |_| {
+            s.set_active(true);
+            f.set_value(value);
+            w.set_value(100.);
+        });
+        presets.add(&button);
+    }
+    grid.attach(&presets, 0, 4, 2, 1);
+    let hint=gtk::Label::new(Some("Matikan untuk tampilan solid. Nilai slider tetap disimpan.\nAgar teks tetap jelas, biarkan seluruh jendela di 100%."));
+    hint.set_xalign(0.);
+    hint.set_line_wrap(true);
+    hint.set_max_width_chars(52);
+    grid.attach(&hint, 0, 5, 2, 1);
+    let weak = preview.downgrade();
+    enabled.connect_active_notify(move |_| {
+        if let Some(p) = weak.upgrade() {
+            p.queue_draw();
+        }
+    });
+    let (s, f, w) = (enabled.clone(), fill.clone(), window.clone());
+    let (text, accent, _) = crate::style::palette(c);
+    let [bg, fg, pink] = [c.s("background"), text, accent].map(|v| v.parse::<gdk::RGBA>().unwrap());
+    // Draw a local sample over a two-tone backdrop, without changing the live window.
+    preview.connect_draw(move |area, cr| {
+        let width = area.allocated_width() as f64;
+        let height = area.allocated_height() as f64;
+        let gradient = gtk::cairo::LinearGradient::new(0., 0., width, 0.);
+        gradient.add_color_stop_rgb(0., 0.29, 0.34, 0.59);
+        gradient.add_color_stop_rgb(1., 1., 0.83, 0.90);
+        let _ = cr.set_source(&gradient);
+        let _ = cr.paint();
+        let (a, b) = if s.is_active() {
+            (f.value() / 100., w.value() / 100.)
+        } else {
+            (1., 1.)
+        };
+        cr.translate(width / 2., height / 2.);
+        cr.push_group();
+        cr.set_line_cap(gtk::cairo::LineCap::Round);
+        cr.set_source_rgba(bg.red(), bg.green(), bg.blue(), a);
+        cr.set_line_width(44.);
+        cr.move_to(-76., 0.);
+        cr.line_to(76., 0.);
+        let _ = cr.stroke();
+        cr.set_source_rgb(fg.red(), fg.green(), fg.blue());
+        cr.select_font_face(
+            "sans-serif",
+            gtk::cairo::FontSlant::Normal,
+            gtk::cairo::FontWeight::Bold,
+        );
+        cr.set_font_size(15.);
+        cr.move_to(-58., 5.);
+        let _ = cr.show_text("Lunette");
+        cr.set_source_rgb(pink.red(), pink.green(), pink.blue());
+        cr.set_line_width(3.);
+        for (i, h) in [2., 6., 9., 4., 7.].into_iter().enumerate() {
+            let x = 29. + i as f64 * 6.;
+            cr.move_to(x, -h);
+            cr.line_to(x, h);
+        }
+        let _ = cr.stroke();
+        let _ = cr.pop_group_to_source();
+        let _ = cr.paint_with_alpha(b);
+        glib::Propagation::Proceed
+    });
+    fields.push(("transparency", Box::new(move || json!(enabled.is_active()))));
+    for (key, scale) in [("background_opacity", fill), ("opacity", window)] {
+        fields.push((key, Box::new(move || json!(scale.value().round() as i32))));
+    }
 }

@@ -70,7 +70,7 @@ multi-monitor placement still need testing.
 
 ## Verification for 0.5
 
-26 Rust unit tests, 3 Python calendar tests and a separate Cinnamon X11
+27 Rust unit tests, 3 Python calendar tests and a separate Cinnamon X11
 smoke test passed. The smoke test clicks Mimi independently, opens and
 collapses the panel, exercises planner pages and preferences, switches
 to a light palette with a larger right-hand mascot, then disables it.
@@ -120,3 +120,5 @@ still need manual verification.
 The X11 smoke test also checks GTK placeholder colors for dark, light
 and identical foreground/background settings. It verifies that rebuilding
 the dashboard opens Home and that each navigation button selects its page.
+
+The X11 test toggles transparency, confirms slider sensitivity and saves a 65% fill in solid mode. Both effective opacities stay at 100% until transparency is enabled again.

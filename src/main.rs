@@ -156,7 +156,7 @@ impl App {
             .load_from_data(style::css(&c).as_bytes())
             .expect("built-in CSS");
         window.set_keep_above(c.0["always_on_top"] == true);
-        window.set_opacity(c.n("opacity") as f64 / 100.);
+        window.set_opacity(c.opacities().1);
         self.planner.detach();
         let startup = window.child().is_none();
         if let Some(old) = window.child() {

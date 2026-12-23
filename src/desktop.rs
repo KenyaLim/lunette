@@ -173,6 +173,34 @@ fn desktop_smoke() {
         .into_iter()
         .find_map(|w| w.downcast::<gtk::Dialog>().ok())
         .unwrap();
+    let toggle = find(dialog.upcast_ref(), "transparency")
+        .unwrap()
+        .downcast::<gtk::Switch>()
+        .unwrap();
+    let fill = find(dialog.upcast_ref(), "background_opacity")
+        .unwrap()
+        .downcast::<gtk::Scale>()
+        .unwrap();
+    let opacity = find(dialog.upcast_ref(), "opacity")
+        .unwrap()
+        .downcast::<gtk::Scale>()
+        .unwrap();
+    find(dialog.upcast_ref(), "preferences-tabs")
+        .unwrap()
+        .downcast::<gtk::Notebook>()
+        .unwrap()
+        .set_current_page(Some(1));
+    wait(350);
+    assert!(fill.is_mapped());
+    fill.set_value(65.);
+    wait(150);
+    snapshot_window(dialog.upcast_ref(), "transparency");
+    toggle.set_active(false);
+    assert!(!fill.is_sensitive() && !opacity.is_sensitive());
+    toggle.set_active(true);
+    assert!(fill.is_sensitive() && opacity.is_sensitive());
+    assert_eq!((fill.value(), opacity.value()), (65., 100.));
+    toggle.set_active(false);
     dialog.response(gtk::ResponseType::Ok);
     wait(300);
     for _ in 0..20 {
@@ -185,8 +213,14 @@ fn desktop_smoke() {
     assert!(!dialog.is_visible());
     let path = dir.join("config.json");
     let saved = Config::parse(&fs::read_to_string(&path).unwrap());
-    assert_eq!(saved.0, app.settings.borrow().0);
+    let mut expected = app.settings.borrow().clone();
+    expected.0["transparency"] = false.into();
+    expected.0["background_opacity"] = 65.into();
+    assert_eq!(saved.0, expected.0);
+    assert_eq!(saved.opacities(), (1., 1.));
     let mut light = saved;
+    light.0["transparency"] = true.into();
+    light.0["background_opacity"] = 82.into();
     for ((key, _), hex) in config::COLORS.into_iter().zip(config::LIGHT) {
         light.0[key] = hex.into();
     }
@@ -327,10 +361,13 @@ fn tabs(app: &Rc<App>) {
 }
 
 fn snapshot(app: &App, page: &str) {
+    snapshot_window(&app.window, page);
+}
+fn snapshot_window(window: &gtk::Window, page: &str) {
     if let Some(dir) = std::env::var_os("LUNETTE_TEST_IMAGES") {
         use gtk::gdk::prelude::*;
-        let (w, h) = app.window.size();
-        let pix = app.window.window().unwrap().pixbuf(0, 0, w, h).unwrap();
+        let (w, h) = window.size();
+        let pix = window.window().unwrap().pixbuf(0, 0, w, h).unwrap();
         pix.savev(
             std::path::PathBuf::from(dir).join(format!("{page}.png")),
             "png",
