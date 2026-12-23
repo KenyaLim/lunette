@@ -14,11 +14,14 @@ pub fn css(c: &Config) -> String {
         r#"
 #lunette {{
  background-color: alpha({bg}, {alpha});
+ background-image:linear-gradient(to bottom,alpha({pink},{wash}),transparent);
+ box-shadow:inset 0 1px alpha({fg}, {line});
  border-radius: {radius}px;
 }}
 #lunette label, #lunette button {{
  color: {fg};
  font-size: {font}px;
+ font-family: "{family}", sans-serif;
 }}
 #lunette button {{
  background: transparent;
@@ -35,6 +38,7 @@ pub fn css(c: &Config) -> String {
 #lunette #system, #lunette #clock {{ color: {blue}; }}
 #lunette #media, #lunette #calendar {{
  background-color: alpha({fg}, 0.07);
+ box-shadow:0 2px 4px alpha(#111020,0.09);
  padding: 8px;
  border-radius: 12px;
 }}
@@ -46,9 +50,10 @@ pub fn css(c: &Config) -> String {
 #lunette #artist, #lunette #system, #lunette #day label {{font-size:{small}px;color:{blue};}}
 #lunette #song {{font-weight:bold;}}
 #lunette button image {{color:{fg};}}
-#lunette #media button:nth-child(3) {{background:alpha({pink},0.23);}}
+#lunette #album-art {{color:{pink};}}
+#lunette #media #play-pause {{background:alpha({pink},0.23);}}
 #lunette #tool {{background-color:alpha({fg},0.06);border-radius:13px;padding:10px;}}
-#lunette #tabs button {{padding:5px 8px;transition:background-color {ms}ms ease-in-out;}}
+#lunette #tabs button {{padding:5px 8px;transition:background-color {ms}ms ease-out;}}
 #lunette #tabs label {{font-size:{small}px;}}
 #lunette #tabs button:checked,#lunette #focus-start,#lunette #primary {{background-color:{pink};}}
 #lunette #tabs button:checked label,#lunette #focus-start label,#lunette #primary label {{color:{bg};font-weight:bold;}}
@@ -61,10 +66,19 @@ background:alpha({fg},0.10);border:1px solid alpha({fg},0.12);border-radius:9px;
 #lunette #tool progressbar text {{color:{fg};}}
 #lunette #countdown {{font-size:36px;font-weight:bold;color:{pink};}}
 #lunette #when,#lunette #toggle #alert {{color:{blue};font-size:{small}px;}}
+#lunette #mascot {{padding:0;min-width:0;min-height:0;}}
+#lunette #mascot:hover {{background:alpha({pink},0.10);}}
+#lunette #system label {{font-size:{small}px;color:{blue};}}
+#lunette #battery label {{color:{pink};font-weight:bold;}}
+#preferences {{background-color:{bg};}}
+#preferences label {{font-family:"{family}",sans-serif;}}
 #lunette #toggle:hover {{background-color:alpha({pink},0.15);}}
-#lunette button {{transition:background-color {ms}ms ease-in-out;}}
+#lunette button {{transition:background-color {ms}ms ease-out;}}
 "#,
-        ms = c.n("animation_ms"),
+        ms = c.duration(175),
+        family = c.s("font_family"),
+        wash = c.n("background_opacity") as f64 * 0.00065,
+        line = c.n("background_opacity") as f64 * 0.001,
         small = (c.n("font_size") - 1).max(10),
         alpha = c.n("background_opacity") as f64 / 100.,
         bg = c.s("background"),

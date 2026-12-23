@@ -1,0 +1,91 @@
+# Development
+
+```sh
+cargo fmt --check
+cargo test --release --locked
+/usr/bin/python3 -I tests/test_agenda.py
+cargo test --release --locked -- --ignored --nocapture
+```
+
+The last command opens a test window on a graphical desktop and measures
+the process for 15 seconds per mode. It uses built-in defaults.
+CPU time excludes child processes. Peak RSS is cumulative within the run.
+
+The GTK main loop owns all UI state in `src/main.rs`. Register a tile in
+`config::WIDGETS` and implement its construction in `widgets::Tiles::add`. Add the preference label in `preferences.rs`.
+Use `Tiles::refresh` for background reads. The timer stops on collapse.
+Media subscriptions stay active while the music widget is enabled.
+Keep Linux data access in `metrics.rs`, MPRIS commands in `media.rs`,
+preferences in `preferences.rs` and GTK CSS in `style.rs`.
+
+
+## Music pipeline
+
+- `src/media.rs` subscribes to MPRIS playback and metadata signals. A playing player takes precedence over a paused one.
+- `src/art.rs` resolves `mpris:artUrl` on a worker, decodes a scaled image and ignores stale results. Keep the host allowlist narrow. Do not forward credentials, follow redirects or use shell interpolation.
+- `src/spectrum.rs` runs one `parec` child when a meter is mapped and the selected player is playing. Use the default sink monitor only. Never fall back to a microphone. A worker analyzes 512 mono samples at 12 kHz per frame using a Hann window and radix-2 FFT. GTK draws the latest levels at most about 23 times per second. There is no audio file or continuous repaint on silence.
+- The calendar adapter uses the desktop's EDS bindings. The planner saves private data outside the repository. Keep personal settings, notes and tasks out of screenshots.
+
+## Verification for 0.4
+
+On Mint 22.3 Cinnamon X11, 18 Rust unit tests, 3 Python calendar fixtures
+and the separate graphical test passed. Tests include local PNG scaling,
+URL filtering, MPRIS metadata, silent audio and tone ordering. The X11
+test used a simulated player, original local cover and synthetic PCM.
+A separate short test confirmed that the desktop's actual output monitor
+delivered data. Live HTTPS downloads from a streaming player, physical
+multi-monitor placement and Google account sync remain unverified.
+
+For documentation, run the GUI test in a separate session with sample
+media and an empty calendar. Only set `LUNETTE_TEST_IMAGES` to an existing
+private directory if you intend to capture the test window. It writes
+the compact, expanded, tool and alert PNGs plus 40 music frames.
+Review every image before publishing. The system tile displays overall
+machine load, not the Lunette process.
+
+## Verification for 0.3
+
+14 Rust tests, 3 Python calendar fixtures and an X11 smoke test passed
+on Cinnamon. The smoke test uses a temporary planner, checks the new
+tabs, starts and pauses a timer, verifies a reminder while collapsed,
+and reads back notes and tasks. Desktop alerts are disabled during the test.
+Set `LUNETTE_QUICK_TEST=1` for a shorter run without the 15-second samples.
+
+## Verification for 0.2
+
+On Linux Mint 22.3 Cinnamon X11, 10 Rust tests, 3 Python calendar fixture tests and the graphical smoke test passed. A simulated MPRIS player produced a 233 × 34 compact panel and a 388 × 320 expanded panel. Live Google sync, transport commands against a physical player and multi-monitor placement remain unverified.
+
+## Verification for 0.1 (historical)
+
+On Linux Mint 22.3 Cinnamon X11, eight unit tests and the separate GTK
+smoke test passed. The panel expanded from 126 × 34 to 324 × 183 and
+returned to its original position. Preferences saved to a temporary
+directory and matched the original settings on reload.
+
+One release-mode smoke run without playerctl measured 35.6 MiB peak RSS
+while compact and 44.4 MiB after expansion. Process CPU time was 0.02 s
+and 0.05 s respectively over 15 s per mode. These are short samples from
+the test process, not performance guarantees. Live playback and physical
+multi-monitor placement still need testing.
+
+## Verification for 0.5
+
+22 Rust unit tests, 3 Python calendar tests and a separate Cinnamon X11
+smoke test passed. The smoke test clicks Mimi independently, opens and
+collapses the panel, exercises planner pages and preferences, switches
+to a light palette with a larger right-hand mascot, then disables it.
+
+One release test process per version, isolated session bus, no playback.
+Each mode ran for 15 s. CPU time resolution is 0.01 s. VmHWM is the peak
+resident memory of the process so far. Neither value includes helpers.
+
+| Version | Mode | CPU seconds | VmHWM KiB |
+| --- | --- | ---: | ---: |
+| 0.4 | compact | 0.00 | 47184 |
+| 0.4 | expanded | 0.03 | 48004 |
+| 0.5 with Mimi awake | compact | 0.28 | 47016 |
+| 0.5 with Mimi awake | expanded | 0.30 | 47956 |
+
+The animated header costs CPU while awake. The small memory differences
+are within normal run-to-run variation. Disable animations to save CPU.
+Charging and low battery transitions were tested with simulated inputs.

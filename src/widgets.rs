@@ -17,12 +17,13 @@ pub struct Tiles {
     date: Option<gtk::Label>,
     pub music: Option<Rc<Music>>,
     pub agenda: Option<Rc<Agenda>>,
-    stats: Option<gtk::Label>,
+    stats: Option<[gtk::Label; 3]>,
+    pub mascot: Option<Rc<crate::mascot::Mascot>>,
     busy: Cell<bool>,
     previous: Cell<Option<(u64, u64)>>,
 }
 impl Tiles {
-    pub fn add(&mut self, key: &str, panel: &gtk::Box, chars: i32, ms: u32) {
+    pub fn add(&mut self, key: &str, panel: &gtk::Box, c: &crate::config::Config) {
         let tile: gtk::Widget = match key {
             "clock" => {
                 let date = gtk::Label::new(None);
@@ -30,13 +31,20 @@ impl Tiles {
                 date.upcast()
             }
             "system" => {
-                let stats = gtk::Label::new(Some("CPU —    RAM —    Baterai —"));
-                stats.set_line_wrap(true);
-                self.stats = Some(stats.clone());
-                stats.upcast()
+                let row = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+                row.set_halign(gtk::Align::Center);
+                let stats = ["CPU  —", "RAM  —", "Baterai  —"].map(|v| gtk::Label::new(Some(v)));
+                row.add(&stats[0]);
+                row.add(&stats[1]);
+                let badge = gtk::Box::new(gtk::Orientation::Horizontal, 4);
+                badge.set_widget_name("battery");
+                badge.add(&stats[2]);
+                row.add(&badge);
+                self.stats = Some(stats);
+                row.upcast()
             }
             "media" => {
-                let m = Music::new(chars, ms);
+                let m = Music::new(c, self.mascot.as_ref().map(Rc::downgrade));
                 let card = m.card.clone();
                 self.music = Some(m);
                 card.upcast()
@@ -80,7 +88,9 @@ impl Tiles {
                 tiles.busy.set(false);
                 if let (Ok((cpu, stats)), Some(label)) = (result, &tiles.stats) {
                     tiles.previous.set(cpu);
-                    label.set_text(&stats);
+                    label[0].set_text(&stats.0);
+                    label[1].set_text(&stats.1);
+                    label[2].set_text(&stats.2);
                 }
             }
         });

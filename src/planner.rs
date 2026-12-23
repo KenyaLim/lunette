@@ -181,15 +181,13 @@ impl Planner {
         c: &crate::config::Config,
     ) {
         self.alerts.desktop.set(c.0["desktop_alerts"] == true);
-        self.alerts
-            .banner
-            .set_transition_duration(c.n("animation_ms") as u32);
+        self.alerts.banner.set_transition_duration(c.duration(225));
 
         header.add(&self.alerts.banner);
         header.add(&self.focus.badge);
         let stack = gtk::Stack::new();
         stack.set_transition_type(gtk::StackTransitionType::SlideLeftRight);
-        stack.set_transition_duration(c.n("animation_ms") as u32);
+        stack.set_transition_duration(c.duration(225));
         stack.set_vhomogeneous(false);
         stack.set_interpolate_size(true);
         stack.add_titled(home, "home", "Utama");

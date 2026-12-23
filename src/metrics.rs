@@ -42,16 +42,22 @@ fn capacity(kind: &str, value: &str) -> Option<u64> {
     }
     value.trim().parse().ok().filter(|v| *v <= 100)
 }
-fn battery(root: &Path) -> Option<u64> {
+pub fn power() -> (Option<u64>, bool) {
+    battery(Path::new("/sys/class/power_supply")).unwrap_or_default()
+}
+fn battery(root: &Path) -> Option<(Option<u64>, bool)> {
     fs::read_dir(root).ok()?.flatten().find_map(|entry| {
         let path = entry.path();
-        capacity(
+        let value = capacity(
             &fs::read_to_string(path.join("type")).ok()?,
             &fs::read_to_string(path.join("capacity")).ok()?,
-        )
+        )?;
+        let charging =
+            fs::read_to_string(path.join("status")).is_ok_and(|s| s.trim() == "Charging");
+        Some((Some(value), charging))
     })
 }
-pub fn read(previous: &mut Option<Sample>) -> String {
+pub fn read(previous: &mut Option<Sample>) -> (String, String, String) {
     let current = fs::read_to_string("/proc/stat")
         .ok()
         .and_then(|s| parse_cpu(&s));
@@ -60,13 +66,16 @@ pub fn read(previous: &mut Option<Sample>) -> String {
     let ram = fs::read_to_string("/proc/meminfo")
         .ok()
         .and_then(|s| memory(&s));
-    let bat = battery(Path::new("/sys/class/power_supply"));
+    let (bat, charging) = power();
     let show = |v: Option<u64>| v.map(|x| format!("{x}%")).unwrap_or_else(|| "—".into());
-    format!(
-        "CPU {}    RAM {}    Baterai {}",
-        show(cpu),
-        show(ram),
-        show(bat)
+    (
+        format!("CPU  {}", show(cpu)),
+        format!("RAM  {}", show(ram)),
+        format!(
+            "{}  {}",
+            if charging { "Mengisi" } else { "Baterai" },
+            show(bat)
+        ),
     )
 }
 #[cfg(test)]

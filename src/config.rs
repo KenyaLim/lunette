@@ -1,13 +1,33 @@
 use serde_json::{json, Value};
 use std::{env, fs, io, path::PathBuf};
 
-pub const OPTIONS: [(&str, &str); 5] = [
+pub const OPTIONS: [(&str, &str); 9] = [
+    ("album_art", "Sampul album"),
+    ("online_art", "Sampul daring (HTTPS)"),
+    ("visualizer", "Spektrum audio"),
+    ("compact_visualizer", "Spektrum saat ringkas"),
     ("tasks", "Tugas & pengingat"),
     ("focus", "Fokus & timer"),
     ("notes", "Catatan"),
     ("world", "Jam dunia & progres hari"),
     ("desktop_alerts", "Notifikasi desktop"),
 ];
+pub const REACTIONS: [(&str, &str); 10] = [
+    ("mascot", "Tampilkan maskot"),
+    ("breath", "Bernapas"),
+    ("blink", "Berkedip"),
+    ("hover", "Menoleh ke kursor"),
+    ("jump", "Lompat saat diklik"),
+    ("dance", "Gerakan musik"),
+    ("low", "Baterai lemah"),
+    ("charge", "Mengisi daya"),
+    ("sleep", "Tidur saat tidak aktif"),
+    ("greet", "Salam pembuka"),
+];
+pub const SIDES: [&str; 2] = ["Kiri", "Kanan"];
+pub const FACES: [&str; 4] = ["Otomatis", "Lembut", "Ceria", "Mengantuk"];
+pub const SKINS: [&str; 2] = ["Mimi", "Gambar lokal"];
+pub const LIGHT: [&str; 4] = ["#FFF6FA", "#32273B", "#97375F", "#345D90"];
 pub const WIDGETS: [&str; 4] = ["clock", "media", "calendar", "system"];
 pub const POS: [&str; 6] = [
     "top-left",
@@ -24,7 +44,7 @@ pub const COLORS: [(&str, &str); 4] = [
     ("accent", "#F4B8D7"),
     ("secondary", "#A9CBF9"),
 ];
-pub const NUM: [(&str, i32, i32, i32); 14] = [
+pub const NUM: [(&str, i32, i32, i32); 17] = [
     ("monitor", -1, -1, 63),
     ("offset_x", 0, -16000, 16000),
     ("offset_y", 8, -16000, 16000),
@@ -36,9 +56,12 @@ pub const NUM: [(&str, i32, i32, i32); 14] = [
     ("font_size", 14, 10, 26),
     ("refresh", 3, 1, 300),
     ("background_opacity", 82, 0, 100),
-    ("animation_ms", 240, 0, 800),
+    ("animation_ms", 350, 0, 800),
     ("track_chars", 20, 5, 48),
     ("calendar_minutes", 10, 2, 120),
+    ("mascot_size", 34, 24, 96),
+    ("mascot_speed", 100, 25, 200),
+    ("sleep_seconds", 120, 15, 1800),
 ];
 
 #[derive(Clone)]
@@ -77,6 +100,9 @@ impl Config {
             }
         }
         for (k, list, d) in [
+            ("mascot_side", &SIDES[..], SIDES[0]),
+            ("expression", &FACES[..], FACES[0]),
+            ("mascot_skin", &SKINS[..], SKINS[0]),
             ("position", &POS[..], POS[1]),
             ("clock_format", &CLOCK[..], CLOCK[0]),
         ] {
@@ -84,7 +110,22 @@ impl Config {
                 v[k] = json!(d);
             }
         }
-        for (key, _) in OPTIONS {
+        if !v["font_family"].as_str().is_some_and(|s| {
+            !s.trim().is_empty()
+                && s.len() <= 80
+                && s.chars().all(|c| c.is_alphanumeric() || " -_.".contains(c))
+        }) {
+            v["font_family"] = json!("Noto Sans");
+        }
+        if !v["mascot_path"].as_str().is_some_and(|s| {
+            s.is_empty() || (s.starts_with('/') && s.len() <= 4096 && !s.contains('\0'))
+        }) {
+            v["mascot_path"] = json!("");
+        }
+        if !v["animations"].is_boolean() {
+            v["animations"] = json!(true);
+        }
+        for (key, _) in OPTIONS.into_iter().chain(REACTIONS) {
             if !v[key].is_boolean() {
                 v[key] = json!(true);
             }
@@ -107,6 +148,12 @@ impl Config {
         }
         v["widgets"] = json!(keys);
         Self(v)
+    }
+    pub fn duration(&self, base: u32) -> u32 {
+        if self.0["animations"] != true {
+            return 0;
+        }
+        (base * self.n("animation_ms") as u32 + 175) / 350
     }
     pub fn n(&self, k: &str) -> i32 {
         self.0[k].as_i64().unwrap() as i32
@@ -164,6 +211,27 @@ mod tests {
         assert_eq!(Config::load(old).keys(), WIDGETS);
         let hidden = Config::parse(old);
         assert_eq!(Config::load(&hidden.0.to_string()).keys(), hidden.keys());
+    }
+    #[test]
+    fn mascot_and_motion() {
+        let c = Config::parse(
+            r#"{"font_family":"bad; }","mascot_size":800,"mascot_speed":0,"expression":123,"mascot_path":"relative"}"#,
+        );
+        assert_eq!(
+            (
+                c.s("font_family"),
+                c.n("mascot_size"),
+                c.n("mascot_speed"),
+                c.s("mascot_path")
+            ),
+            ("Noto Sans", 96, 25, "")
+        );
+        assert_eq!(
+            (c.duration(350), c.duration(175), c.duration(225)),
+            (350, 175, 225)
+        );
+        assert_eq!(Config::parse(r#"{"animations":false}"#).duration(350), 0);
+        assert_eq!(Config::parse(r#"{"animation_ms":0}"#).duration(225), 0);
     }
     #[test]
     fn malformed() {

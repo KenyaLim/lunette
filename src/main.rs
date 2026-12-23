@@ -1,11 +1,14 @@
+mod art;
 mod calendar;
 mod config;
 mod focus;
+mod mascot;
 mod media;
 mod metrics;
 mod planner;
 mod preferences;
 mod reminders;
+mod spectrum;
 mod style;
 mod widgets;
 
@@ -109,7 +112,11 @@ impl App {
         if let Some(id) = self.clock.take() {
             id.remove();
         }
-        let c = self.settings.borrow();
+        let mut effective = self.settings.borrow().clone();
+        if gtk::Settings::default().is_some_and(|s| !s.is_gtk_enable_animations()) {
+            effective.0["animations"] = false.into();
+        }
+        let c = &effective;
         let expanded = self.expanded.get();
         let window = &self.window;
         self.provider
@@ -118,6 +125,7 @@ impl App {
         window.set_keep_above(c.0["always_on_top"] == true);
         window.set_opacity(c.n("opacity") as f64 / 100.);
         self.planner.detach();
+        let startup = window.child().is_none();
         if let Some(old) = window.child() {
             window.remove(&old);
         }
@@ -132,7 +140,10 @@ impl App {
         toggle.add(&header);
         let time = gtk::Label::new(Some("Lunette"));
         header.add(&time);
-        panel.add(&toggle);
+        let bar = gtk::Box::new(gtk::Orientation::Horizontal, 2);
+        bar.set_halign(gtk::Align::Center);
+        bar.add(&toggle);
+        panel.add(&bar);
         let width = gtk::Revealer::new();
         let height = gtk::Revealer::new();
         width.set_transition_type(gtk::RevealerTransitionType::SlideRight);
@@ -142,7 +153,7 @@ impl App {
             gtk::RevealerTransitionType::SlideDown
         });
         for r in [&height, &width] {
-            r.set_transition_duration(c.n("animation_ms") as u32);
+            r.set_transition_duration(c.duration(350));
             r.set_reveal_child(expanded);
         }
         panel.add(&width);
@@ -153,8 +164,15 @@ impl App {
         let home = gtk::Box::new(gtk::Orientation::Vertical, 8);
         let keys = c.keys();
         let mut tiles = Tiles::default();
+        tiles.mascot = mascot::Mascot::new(c, startup);
+        if let Some(m) = &tiles.mascot {
+            bar.add(&m.button);
+            if c.s("mascot_side") == "Kiri" {
+                bar.reorder_child(&m.button, 0);
+            }
+        }
         for key in &keys {
-            tiles.add(key, &home, c.n("track_chars"), c.n("animation_ms") as u32);
+            tiles.add(key, &home, &c);
         }
         let compact = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         compact.set_no_show_all(true);
@@ -167,7 +185,7 @@ impl App {
         self.planner.mount(&header, &body, &home, &c);
         let arrow = gtk::Image::new();
         header.add(&arrow);
-        let duration = c.n("animation_ms") as u64;
+        let duration = c.duration(350) as u64;
         let weak = Rc::downgrade(self);
         let reveal = move |open: bool| {
             compact.set_visible(!open);
@@ -235,6 +253,9 @@ impl App {
             if let Some(app) = weak.upgrade() {
                 let open = !app.expanded.get();
                 app.expanded.set(open);
+                if let Some(m) = &tiles.mascot {
+                    m.activity();
+                }
                 reveal(open);
                 app.set_live(&tiles, open);
             }

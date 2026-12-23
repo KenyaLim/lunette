@@ -19,6 +19,7 @@ struct Track {
     title: String,
     artist: String,
     playing: bool,
+    art: String,
 }
 fn parse(player: String, p: Props) -> Option<Track> {
     let state = p.get("PlaybackStatus")?.str()?;
@@ -44,6 +45,11 @@ fn parse(player: String, p: Props) -> Option<Track> {
         title,
         artist,
         playing: state == "Playing",
+        art: meta
+            .get("mpris:artUrl")
+            .and_then(Variant::str)
+            .unwrap_or_default()
+            .to_owned(),
     })
 }
 async fn call(
@@ -93,7 +99,10 @@ async fn current(bus: &gio::DBusConnection) -> Option<Track> {
     paused
 }
 pub struct Music {
+    mascot: Option<std::rc::Weak<crate::mascot::Mascot>>,
     pub summary: gtk::Revealer,
+    cover: Option<Rc<crate::art::Cover>>,
+    meter: Option<Rc<crate::spectrum::Meter>>,
     tracks: gtk::Stack,
     lines: [gtk::Label; 2],
     current_line: Cell<usize>,
@@ -124,13 +133,27 @@ fn line(name: &str) -> gtk::Label {
     label
 }
 impl Music {
-    pub fn new(chars: i32, ms: u32) -> Rc<Self> {
+    pub fn new(
+        c: &crate::config::Config,
+        mascot: Option<std::rc::Weak<crate::mascot::Mascot>>,
+    ) -> Rc<Self> {
+        let chars = c.n("track_chars");
+        let ms = c.duration(350);
+        let cover =
+            (c.0["album_art"] == true).then(|| crate::art::Cover::new(c.0["online_art"] == true));
+        let meter = (c.0["visualizer"] == true).then(|| crate::spectrum::Meter::new(c));
+        let compact = gtk::Box::new(gtk::Orientation::Horizontal, 7);
+        let top = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        if let Some(art) = &cover {
+            compact.add(&art.small);
+            top.add(&art.large);
+        }
         let summary = gtk::Revealer::new();
         summary.set_transition_duration(ms);
         summary.set_transition_type(gtk::RevealerTransitionType::SlideRight);
         let tracks = gtk::Stack::new();
-        tracks.set_transition_duration(ms);
-        tracks.set_transition_type(gtk::StackTransitionType::SlideUp);
+        tracks.set_transition_duration(c.duration(225));
+        tracks.set_transition_type(gtk::StackTransitionType::Crossfade);
         tracks.set_homogeneous(false);
         tracks.set_interpolate_size(true);
         let lines = [line("now-playing"), line("now-playing")];
@@ -138,18 +161,32 @@ impl Music {
             label.set_max_width_chars(chars);
             tracks.add(label);
         }
-        summary.add(&tracks);
+        compact.add(&tracks);
+        if let Some(s) = &meter {
+            if c.0["compact_visualizer"] == true {
+                compact.add(&s.small);
+            }
+        }
+        summary.add(&compact);
         summary.show_all();
-        let card = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        let card = gtk::Box::new(gtk::Orientation::Vertical, 4);
+        card.add(&top);
+        if let Some(s) = &meter {
+            card.add(&s.large);
+        }
         let text = gtk::Box::new(gtk::Orientation::Vertical, 2);
         let title = line("song");
         let artist = line("artist");
         text.add(&title);
         text.add(&artist);
-        card.pack_start(&text, true, true, 2);
+        text.set_valign(gtk::Align::Center);
+        top.pack_start(&text, true, true, 3);
         let play = gtk::Button::new();
         let music = Rc::new(Self {
+            mascot,
             summary,
+            cover,
+            meter,
             tracks,
             lines,
             current_line: Cell::new(0),
@@ -193,7 +230,11 @@ impl Music {
                     call(&bus, &name, PLAYER, method, None).await;
                 });
             });
-            music.card.add(&b);
+            b.set_valign(gtk::Align::Center);
+            if method == "PlayPause" {
+                b.set_widget_name("play-pause");
+            }
+            top.add(&b);
         }
         music.show(None);
         let weak = Rc::downgrade(&music);
@@ -270,6 +311,16 @@ impl Music {
         self.card.set_sensitive(t.is_some());
         let t = t.unwrap_or_default();
         self.active.replace(t.player);
+        if let Some(m) = self.mascot.as_ref().and_then(|w| w.upgrade()) {
+            m.playing(t.playing);
+        }
+        if let Some(c) = &self.cover {
+            c.load(t.art);
+        }
+        if let Some(m) = &self.meter {
+            m.playing(t.playing);
+        }
+        self.title.set_tooltip_text(Some(&t.title));
 
         let artist = if t.artist.is_empty() {
             String::new()
@@ -277,7 +328,12 @@ impl Music {
             format!(" · {}", t.artist)
         };
         if t.playing {
-            let text = format!("♫  {}{}", t.title, artist);
+            let text = format!(
+                "{}{}{}",
+                if self.cover.is_some() { "" } else { "♫  " },
+                t.title,
+                artist
+            );
             let idx = self.current_line.get();
             if self.lines[idx].text() != text {
                 let next = 1 - idx;
@@ -316,6 +372,7 @@ impl Music {
 fn metadata() {
     let meta = Props::from([
         ("xesam:title".into(), "Sore".to_variant()),
+        ("mpris:artUrl".into(), "file:///tmp/test.png".to_variant()),
         ("xesam:artist".into(), vec!["A", "B"].to_variant()),
     ]);
     let mut p = Props::from([
@@ -324,6 +381,7 @@ fn metadata() {
     ]);
     let t = parse("demo".into(), p.clone()).unwrap();
     assert!(t.playing);
+    assert_eq!(t.art, "file:///tmp/test.png");
     assert_eq!(t.artist, "A, B");
     p.insert("PlaybackStatus".into(), "Stopped".to_variant());
     assert!(parse("demo".into(), p).is_none());

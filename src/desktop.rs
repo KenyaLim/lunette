@@ -47,11 +47,7 @@ fn measure(app: &App, mode: &str) {
     );
 }
 fn click(app: &App) {
-    let panel = app.window.child().unwrap().downcast::<gtk::Box>().unwrap();
-    let toggle = panel
-        .children()
-        .into_iter()
-        .find(|item| item.widget_name() == "toggle")
+    let toggle = find(app.window.upcast_ref(), "toggle")
         .unwrap()
         .downcast::<gtk::Button>()
         .unwrap();
@@ -67,9 +63,26 @@ fn desktop_smoke() {
     wait(1500);
     let initial = (app.window.size(), app.window.position());
     measure(&app, "compact");
+    snapshot(&app, "compact");
+    find(app.window.upcast_ref(), "mascot")
+        .unwrap()
+        .downcast::<gtk::Button>()
+        .unwrap()
+        .emit_clicked();
+    wait(230);
+    assert!(!app.expanded.get());
+    snapshot(&app, "jump");
     click(&app);
     assert!(app.window.size().1 > (initial.0).1);
     measure(&app, "expanded");
+    if std::env::var_os("LUNETTE_TEST_IMAGES").is_some() {
+        wait(1450);
+        for i in 0..40 {
+            snapshot(&app, &format!("music-{i:02}"));
+            wait(66);
+        }
+    }
+    snapshot(&app, "expanded");
     assert!(app.expanded.get());
     tabs(&app);
     click(&app);
@@ -82,6 +95,7 @@ fn desktop_smoke() {
         .unwrap();
     assert!(banner.text().contains("Tes pengingat"));
     assert!(!app.expanded.get());
+    snapshot(&app, "alert");
     let dir = std::env::temp_dir().join(format!("lunette-gui-{}", std::process::id()));
     fs::create_dir(&dir).unwrap();
     let applied = Rc::new(Cell::new(false));
@@ -110,6 +124,35 @@ fn desktop_smoke() {
     let path = dir.join("config.json");
     let saved = Config::parse(&fs::read_to_string(&path).unwrap());
     assert_eq!(saved.0, app.settings.borrow().0);
+    let mut light = saved;
+    for ((key, _), hex) in config::COLORS.into_iter().zip(config::LIGHT) {
+        light.0[key] = hex.into();
+    }
+    light.0["mascot_side"] = "Kanan".into();
+    light.0["mascot_size"] = 52.into();
+    app.settings.replace(light.clone());
+    app.build();
+    wait(550);
+    click(&app);
+    snapshot(&app, "light");
+    let picture = dir.join("custom.png");
+    let pix =
+        gtk::gdk_pixbuf::Pixbuf::new(gtk::gdk_pixbuf::Colorspace::Rgb, true, 8, 32, 32).unwrap();
+    pix.fill(0x4682b4ff);
+    pix.savev(&picture, "png", &[]).unwrap();
+    light.0["mascot_skin"] = "Gambar lokal".into();
+    light.0["mascot_path"] = picture.to_str().unwrap().into();
+    light.0["animations"] = false.into();
+    app.settings.replace(light.clone());
+    app.build();
+    wait(800);
+    snapshot(&app, "custom");
+    fs::remove_file(picture).unwrap();
+    light.0["mascot"] = false.into();
+    app.settings.replace(light);
+    app.build();
+    wait(400);
+    assert!(find(app.window.upcast_ref(), "mascot").is_none());
     fs::remove_file(path).unwrap();
     fs::remove_dir(dir).unwrap();
     let temp = std::env::temp_dir().join(format!("lunette-smoke-{}", std::process::id()));
@@ -179,19 +222,23 @@ fn tabs(app: &Rc<App>) {
             _ => {}
         }
         wait(450);
-        if let Some(dir) = std::env::var_os("LUNETTE_TEST_IMAGES") {
-            use gtk::gdk::prelude::*;
-            let (w, h) = app.window.size();
-            let pix = app.window.window().unwrap().pixbuf(0, 0, w, h).unwrap();
-            pix.savev(
-                std::path::PathBuf::from(dir).join(format!("{page}.png")),
-                "png",
-                &[],
-            )
-            .unwrap();
-        }
+        snapshot(app, page);
     }
     app.build();
     wait(550);
     assert!(find(window, "note-editor").is_some());
+}
+
+fn snapshot(app: &App, page: &str) {
+    if let Some(dir) = std::env::var_os("LUNETTE_TEST_IMAGES") {
+        use gtk::gdk::prelude::*;
+        let (w, h) = app.window.size();
+        let pix = app.window.window().unwrap().pixbuf(0, 0, w, h).unwrap();
+        pix.savev(
+            std::path::PathBuf::from(dir).join(format!("{page}.png")),
+            "png",
+            &[],
+        )
+        .unwrap();
+    }
 }
