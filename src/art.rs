@@ -134,7 +134,7 @@ impl Cover {
             url: RefCell::default(),
             online,
         });
-        for (area, size) in [(&cover.small, 22), (&cover.large, 60)] {
+        for (area, size) in [(&cover.small, 16), (&cover.large, 60)] {
             area.set_size_request(size, size);
             area.set_valign(gtk::Align::Center);
             area.set_widget_name("album-art");

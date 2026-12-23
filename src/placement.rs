@@ -21,7 +21,7 @@ impl App {
         grip.set_no_show_all(true);
         grip.set_visible(!self.docked.get());
         grip.set_tooltip_text(Some("Seret untuk memindahkan Lunette"));
-        grip.set_size_request(28, 24);
+        grip.set_size_request(28, 18);
         let dots = gtk::DrawingArea::new();
         dots.set_widget_name("drag-dots");
         // Do not let the expanding header slide out from underneath a grab.
@@ -46,11 +46,11 @@ impl App {
             let color = area.style_context().color(area.state_flags());
             cr.set_source_rgba(color.red(), color.green(), color.blue(), 1.);
             for x in [12., 18.] {
-                for y in [-6., 0., 6.] {
+                for y in [-5., 0., 5.] {
                     cr.arc(
                         x,
                         area.allocated_height() as f64 / 2. + y,
-                        1.85,
+                        1.5,
                         0.,
                         std::f64::consts::TAU,
                     );

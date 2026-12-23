@@ -47,8 +47,14 @@ fn spectrum(bytes: &[u8; N * 2]) -> Frame {
             .max(lo + 1)
             .min(N / 2);
         let power = x[lo..hi].iter().map(|(a, b)| a * a + b * b).sum::<f32>();
+        // Emphasize bass and vocal presence without changing output audio.
+        let gain = match lo {
+            2..=8 => 1.6,
+            9..=135 => 2.0,
+            _ => 1.0,
+        };
         lo = hi;
-        ((power.sqrt() * (4. / N as f32)).max(0.0001).log10() / 3.1 + 1.).clamp(0., 1.)
+        ((power.sqrt() * gain * (4. / N as f32)).max(0.0001).log10() / 2.6 + 1.).clamp(0., 1.)
     })
 }
 #[derive(Default)]
@@ -92,7 +98,7 @@ fn listen(shared: &Mutex<Stream>) -> io::Result<()> {
             break;
         }
         for (level, v) in s.levels.iter_mut().zip(frame) {
-            *level = (*level * 0.78).max(v);
+            *level = (*level * 0.68).max(v);
         }
     }
     let child = shared.lock().unwrap().child.take();
@@ -131,6 +137,7 @@ fn panel_bands(frame: Frame) -> Vec<u8> {
         .collect()
 }
 pub struct Meter {
+    mascot: Option<std::rc::Weak<crate::mascot::Mascot>>,
     panel: RefCell<Option<gtk::gio::SimpleAction>>,
     pub small: gtk::DrawingArea,
     pub large: gtk::DrawingArea,
@@ -139,8 +146,12 @@ pub struct Meter {
     run: RefCell<Option<Capture>>,
 }
 impl Meter {
-    pub fn new(c: &crate::config::Config) -> Rc<Self> {
+    pub fn new(
+        c: &crate::config::Config,
+        mascot: Option<std::rc::Weak<crate::mascot::Mascot>>,
+    ) -> Rc<Self> {
         let meter = Rc::new(Self {
+            mascot,
             panel: RefCell::default(),
             small: gtk::DrawingArea::new(),
             large: gtk::DrawingArea::new(),
@@ -151,7 +162,7 @@ impl Meter {
         let a = c.s("accent").parse::<gtk::gdk::RGBA>().unwrap();
         let b = c.s("secondary").parse::<gtk::gdk::RGBA>().unwrap();
         for (area, mini) in [(&meter.small, true), (&meter.large, false)] {
-            area.set_size_request(if mini { 25 } else { 96 }, if mini { 18 } else { 26 });
+            area.set_size_request(if mini { 36 } else { 96 }, if mini { 18 } else { 26 });
             area.set_valign(gtk::Align::Center);
             area.set_widget_name("spectrum");
             let weak = Rc::downgrade(&meter);
@@ -175,11 +186,11 @@ impl Meter {
                     return glib::Propagation::Proceed;
                 };
                 let frame = m.frame.get();
-                let bars = if mini { 5 } else { BANDS };
+                let bars = if mini { 9 } else { BANDS };
                 let w = area.allocated_width() as f64;
                 let h = area.allocated_height() as f64;
                 let pitch = w / bars as f64;
-                let thick = (pitch * 0.57).clamp(1., 5.);
+                let thick = (pitch * 0.67).clamp(1., 5.);
                 let gradient = gtk::cairo::LinearGradient::new(0., 0., w, 0.);
                 gradient.add_color_stop_rgb(0., a.red(), a.green(), a.blue());
                 gradient.add_color_stop_rgb(1., b.red(), b.green(), b.blue());
@@ -221,6 +232,10 @@ impl Meter {
     }
     fn display(&self, frame: Frame) {
         if self.frame.replace(frame) != frame {
+            if let Some(m) = self.mascot.as_ref().and_then(|w| w.upgrade()) {
+                let bass = frame[1..8].iter().copied().fold(0f32, f32::max);
+                m.bass(bass as f64);
+            }
             self.publish(frame);
             for area in [&self.small, &self.large] {
                 if area.is_mapped() {
@@ -308,7 +323,8 @@ mod tests {
             assert!(*level > 0.7);
             i
         };
-        assert!(peak(100.) < peak(800.));
+        assert!(peak(100.) < 8);
+        assert!((8..29).contains(&peak(800.)));
         assert!(peak(800.) < peak(3800.));
     }
 }

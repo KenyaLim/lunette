@@ -20,9 +20,11 @@ Lunette v0.5 ditulis dalam Rust dengan GTK 3. Target yang sudah diuji adalah **L
 
 > GIF dan [gambar statis](docs/images/expanded.png) diambil dari aplikasi dengan pemutar simulasi, sampul orisinal, serta sinyal audio uji. Persentase CPU dan RAM di panel menunjukkan penggunaan seluruh komputer.
 
+Bilah ringkas memakai tinggi bawaan 20 px. Sembilan batang spektrum menonjolkan bass di kiri dan rentang vokal di tengah hingga kanan. Instrumen pada frekuensi yang sama ikut terlihat. Mimi berukuran 46 px dan melompat lebih tinggi mengikuti bass saat spektrum aktif. Pengaturan tersimpan tetap berlaku.
+
 ## Kenalan dengan Mimi
 
-Mimi hanya muncul saat kursor berada di Lunette. Posisi bawaannya di bawah tengah panel. Klik kelinci untuk membuatnya melompat. Arahkan kursor ke Mimi untuk menggerakkan telinganya. Saat musik diputar, Mimi ikut bergoyang. Wajahnya berubah ketika baterai lemah atau sedang diisi. Setelah dua menit tanpa interaksi dengan Mimi atau bilah atas, ia tidur jika musik berhenti.
+Mimi hanya muncul saat kursor berada di Lunette. Posisi bawaannya di bawah tengah panel. Klik kelinci untuk membuatnya melompat. Arahkan kursor ke Mimi untuk menggerakkan telinganya. Saat musik diputar, Mimi ikut bergoyang. Wajahnya berubah ketika baterai lemah atau sedang diisi. Setelah 15 detik tanpa interaksi dengan Mimi, ia tidur jika musik berhenti.
 
 Di **Preferensi → Maskot**, atur ukuran, sisi, ekspresi, kecepatan dan reaksi satu per satu. Kamu juga bisa memakai PNG atau JPEG sendiri. Baca [panduan maskot](docs/mascot.md) atau edit [vektor Mimi](assets/mimi.svg).
 

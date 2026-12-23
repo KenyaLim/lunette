@@ -49,7 +49,8 @@ pub fn css(c: &Config) -> String {
 #lunette button:hover {{ background: alpha({blue}, 0.16); }}
 #lunette #drag-dots {{color:{blue};}}
 #lunette #drag-handle:hover #drag-dots {{color:{pink};background-color:alpha({pink},0.13);border-radius:12px;}}
-#lunette #toggle label {{ color: {pink}; font-weight: {heading}; }}
+#lunette #toggle {{padding:0 6px;min-height:0;}}
+#lunette #toggle label {{ font-size:{compact}px; color: {pink}; font-weight: {heading}; }}
 #lunette #system, #lunette #clock {{ color: {blue}; }}
 #lunette #media, #lunette #calendar {{
  background-color: alpha({fg}, 0.07);
@@ -128,6 +129,7 @@ box-shadow:none;text-shadow:none;color:{fg};font-size:{font}px;min-height:32px;}
         fg = fg,
         pink = accent,
         blue = secondary,
+        compact = c.n("font_size").min((c.n("height") - 8).max(12)),
         font = c.n("font_size"),
         radius = c.n("radius")
     )

@@ -18,6 +18,7 @@ pub enum State {
 pub struct Inputs {
     pub hover: bool,
     pub pointer: f64,
+    pub bass: f64,
     pub music: bool,
     pub charging: bool,
     pub low: bool,
@@ -30,7 +31,10 @@ impl Inputs {
         let on = |k: &str| c.0[k] == true;
         if on("jump") && self.jump_age.is_some_and(|a| a < 0.58) {
             State::Jump
-        } else if on("hover") && self.hover {
+        } else if on("hover")
+            && self.hover
+            && (self.music || !on("sleep") || self.inactive < c.n("sleep_seconds") as f64)
+        {
             State::Hover
         } else if on("greet") && self.startup && t < 1.45 {
             State::Greeting
@@ -79,10 +83,7 @@ impl Inputs {
                 delay = 25;
             }
             State::Music => {
-                p.lean = 0.10 * (t * 5.).sin();
-                p.rise = 3.5 * (1. - (t * 10.).cos());
-                p.ears = 0.12 * (t * 10.).sin();
-                delay = 50;
+                happy = true;
             }
             State::Charging => {
                 happy = true;
@@ -102,9 +103,17 @@ impl Inputs {
             }
             State::Idle => {}
         }
-        if matches!(state, State::Charging | State::Low) && self.music && c.0["dance"] == true {
-            p.lean += 0.07 * (t * 5.).sin();
-            p.rise = 3. * (1. - (t * 10.).cos());
+        if matches!(
+            state,
+            State::Charging | State::Low | State::Music | State::Hover
+        ) && self.music
+            && c.0["dance"] == true
+        {
+            let beat = self.bass.powi(3);
+            p.lean += (0.09 + beat * 0.08) * (t * 5.).sin();
+            p.rise = 2. * (1. - (t * 10.).cos()) + 10. * beat;
+            p.ears += 0.26 * beat;
+            p.wave = 0.55 + 0.45 * (t * 5.).sin();
             delay = 50;
         }
         match c.s("expression") {
@@ -143,6 +152,9 @@ mod tests {
         assert_eq!(i.state(&c, 0.), State::Greeting);
         i.music = true;
         assert_eq!(i.state(&c, 3.), State::Music);
+        let quiet = i.target(&c, 3., true).0;
+        i.bass = 1.;
+        assert!(i.target(&c, 3., true).0.rise > quiet.rise);
         i.music = false;
         assert_eq!(i.state(&c, 4.), State::Idle);
         i.low = true;
@@ -152,6 +164,8 @@ mod tests {
         i.inactive = 300.;
         assert_eq!(i.state(&c, 7.), State::Asleep);
         i.hover = true;
+        assert_eq!(i.state(&c, 8.), State::Asleep);
+        i.inactive = 0.;
         assert_eq!(i.state(&c, 8.), State::Hover);
         i.jump_age = Some(0.2);
         assert_eq!(i.state(&c, 9.), State::Jump);

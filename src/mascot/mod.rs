@@ -101,7 +101,11 @@ impl Mascot {
             if let Some(m) = w.upgrade() {
                 m.inputs.borrow_mut().pointer =
                     (e.position().0 / b.allocated_width().max(1) as f64 * 2. - 1.).clamp(-1., 1.);
-                m.active.set(Instant::now());
+                if m.active.get().elapsed().as_secs_f64() >= m.config.n("sleep_seconds") as f64 {
+                    m.activity();
+                } else {
+                    m.active.set(Instant::now());
+                }
             }
             glib::Propagation::Proceed
         });
@@ -163,6 +167,9 @@ impl Mascot {
     pub fn activity(self: &Rc<Self>) {
         self.active.set(Instant::now());
         self.animate();
+    }
+    pub fn bass(&self, level: f64) {
+        self.inputs.borrow_mut().bass = level;
     }
     pub fn playing(self: &Rc<Self>, value: bool) {
         let changed = self.inputs.borrow().music != value;

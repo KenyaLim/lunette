@@ -142,8 +142,9 @@ impl Music {
         let ms = c.duration(350);
         let cover =
             (c.0["album_art"] == true).then(|| crate::art::Cover::new(c.0["online_art"] == true));
-        let meter = (c.0["visualizer"] == true).then(|| crate::spectrum::Meter::new(c));
-        let compact = gtk::Box::new(gtk::Orientation::Horizontal, 7);
+        let meter =
+            (c.0["visualizer"] == true).then(|| crate::spectrum::Meter::new(c, mascot.clone()));
+        let compact = gtk::Box::new(gtk::Orientation::Horizontal, 4);
         let top = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         if let Some(art) = &cover {
             compact.add(&art.small);

@@ -50,7 +50,7 @@ pub const NUM: [(&str, i32, i32, i32); 17] = [
     ("offset_x", 0, -16000, 16000),
     ("offset_y", 8, -16000, 16000),
     ("width", 126, 64, 800),
-    ("height", 34, 24, 120),
+    ("height", 20, 20, 120),
     ("expanded_width", 388, 220, 1000),
     ("radius", 18, 0, 60),
     ("opacity", 100, 20, 100),
@@ -60,9 +60,9 @@ pub const NUM: [(&str, i32, i32, i32); 17] = [
     ("animation_ms", 350, 0, 800),
     ("track_chars", 20, 5, 48),
     ("calendar_minutes", 10, 2, 120),
-    ("mascot_size", 34, 24, 96),
+    ("mascot_size", 46, 24, 96),
     ("mascot_speed", 100, 25, 200),
-    ("sleep_seconds", 120, 15, 1800),
+    ("sleep_seconds", 15, 5, 1800),
 ];
 
 #[derive(Clone)]
@@ -261,6 +261,15 @@ mod tests {
             Config::parse(r#"{"font_weight":999}"#).s("font_weight"),
             "SemiBold"
         );
+    }
+    #[test]
+    fn compact_defaults() {
+        let c = Config::parse("{}");
+        assert_eq!(
+            (c.n("height"), c.n("mascot_size"), c.n("sleep_seconds")),
+            (20, 46, 15)
+        );
+        assert_eq!(Config::parse(r#"{"height":34}"#).n("height"), 34);
     }
     #[test]
     fn mascot_and_motion() {

@@ -190,7 +190,7 @@ impl App {
         let toggle = gtk::Button::new();
         toggle.set_widget_name("toggle");
         toggle.set_size_request(c.n("width"), c.n("height"));
-        let header = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+        let header = gtk::Box::new(gtk::Orientation::Horizontal, 5);
         header.set_halign(gtk::Align::Center);
         toggle.add(&header);
         let time = gtk::Label::new(Some("Lunette"));
@@ -226,9 +226,17 @@ impl App {
         let mut tiles = Tiles::default();
         tiles.mascot = mascot::Mascot::new(c, startup);
         let buddy = gtk::Revealer::new();
+        // A horizontal revealer keeps its full height even when collapsed.
+        buddy.set_no_show_all(true);
+        buddy.connect_child_revealed_notify(|r| {
+            if !r.reveals_child() && !r.is_child_revealed() {
+                r.hide();
+            }
+        });
         buddy.set_transition_duration(c.duration(225));
         if let Some(m) = &tiles.mascot {
             buddy.add(&m.button);
+            m.button.show_all();
             buddy.set_transition_type(if c.s("mascot_side") == "Bawah" {
                 gtk::RevealerTransitionType::SlideDown
             } else {
@@ -266,7 +274,7 @@ impl App {
             m.panel.replace(Some(self.track.clone()));
         }
         let compact = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-        let details = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+        let details = gtk::Box::new(gtk::Orientation::Horizontal, 5);
         details.add(&time);
         time.set_visible(keys.contains(&"clock"));
         let up = gtk::Image::from_icon_name(Some("pan-up-symbolic"), gtk::IconSize::Menu);
@@ -371,6 +379,9 @@ impl App {
             if let Some(app) = weak.upgrade() {
                 if app.docked.get() && !open {
                     app.window.hide();
+                }
+                if inside && tiles.mascot.is_some() {
+                    buddy.show();
                 }
                 buddy.set_reveal_child(inside && tiles.mascot.is_some());
                 if app.expanded.replace(open) != open {
